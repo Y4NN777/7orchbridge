@@ -1,6 +1,6 @@
 # System design
 
-Revision 0.1
+Revision 0.2
 
 [PROBLEM.md](PROBLEM.md) and [SPEC.md](SPEC.md) define the problem and requirements; [ARCHITECTURE.md](ARCHITECTURE.md) describes implementation.
 
@@ -9,9 +9,8 @@ Revision 0.1
 ```mermaid
 flowchart LR
     U[Engineer] --> M[7orchbridge administration]
-    O[7orch] --> G[7orchbridge execution interface]
-    O -->|Scoped grant| A[7orch agent]
-    A --> G
+    A[Software engineering agents] --> O[7codagents-orch]
+    O -->|Scoped provider request| G[7orchbridge execution interface]
     M --> R[Runtime management]
     G --> N[Native integration]
     R --> E[Docker Engine]
@@ -21,7 +20,7 @@ flowchart LR
     G -->|Events and artifacts| O
 ```
 
-The administrative interface is separate from the execution interface. 7orch supplies agent and assignment identity, constraints and input revision; bridge enforces the grant locally and returns observations. Agent Zero is the original runtime, not a replacement for 7orch.
+The administrative interface is separate from the execution interface. The integration boundary is system-to-system: 7codagents-orch calls the bridge via its provider adapter in either Embedded or Managed mode. Agent-facing tools are exposed by 7codagents-orch; individual agents do not require bridge credentials or a direct connection. The bridge does not schedule missions or choose agents. 7codagents-orch supplies agent and assignment identity, constraints and input revision; bridge enforces the grant locally and returns observations. Agent Zero is the original runtime, not a replacement for 7codagents-orch.
 
 ## 2. Domain view
 
@@ -50,7 +49,7 @@ erDiagram
     OPERATION ||--o{ ARTIFACT : produces
 ```
 
-A delegation is an operation of mode A; direct invocation is mode B. Capabilities may be instance-specific. Sessions can share native resources only through explicit leases under a compatible grant. Agent and assignment identifiers refer to 7orch entities, not duplicate mission records.
+A delegation is an operation of mode A; direct invocation is mode B. Capabilities may be instance-specific. Sessions can share native resources only through explicit leases under a compatible grant. Agent and assignment identifiers refer to 7codagents-orch entities, not duplicate mission records.
 
 ## 3. Functional view
 
@@ -117,7 +116,7 @@ Dispatching means durable intent exists and dispatch may have occurred. Complete
 
 ```mermaid
 sequenceDiagram
-    participant O as 7orch
+    participant O as 7codagents-orch
     participant B as Bridge
     participant P as Native extension
     participant Z as Agent Zero
@@ -147,7 +146,7 @@ Read desired revision and actual engine state, check ownership and active leases
 
 ## 5. Information view
 
-Canonical objects: release manifest, desired configuration, instance record, grant, session, operation, event and artifact manifest. Store operation intent before dispatch; commit state and event together. Event sequence is assigned by bridge, native ordering remains source metadata. Artifact bytes are outside the event journal; store digest, length, media type, provenance and retention policy. Export events using cursors with explicit gaps. Configuration includes references, not secrets. 7orch retains its own mission records and independently verifies returned artifacts.
+Canonical objects: release manifest, desired configuration, instance record, grant, session, operation, event and artifact manifest. Store operation intent before dispatch; commit state and event together. Event sequence is assigned by bridge, native ordering remains source metadata. Artifact bytes are outside the event journal; store digest, length, media type, provenance and retention policy. Export events using cursors with explicit gaps. Configuration includes references, not secrets. 7codagents-orch retains its own mission records and independently verifies returned artifacts.
 
 ## 6. Security view
 
@@ -158,7 +157,7 @@ The host administration boundary controls Docker and runtime configuration. The 
 ```mermaid
 flowchart TB
     subgraph HOST[Linux host]
-      O[7orch] --> B[7orchbridge Go executable]
+      O[7codagents-orch] --> B[7orchbridge Go executable]
       B --> S[(Bridge state and artifacts)]
       B --> D[Docker Engine]
       subgraph C[Managed Agent Zero container]

@@ -1,6 +1,6 @@
 # Specification
 
-Revision 0.1
+Revision 0.2
 
 Read [PROBLEM.md](PROBLEM.md) for purpose and scope. [DESIGN.md](DESIGN.md) defines the behavior and [ARCHITECTURE.md](ARCHITECTURE.md) maps requirements to implementation slices. Each check describes expected behavior, not an executed test. FR identifiers are stable across documents.
 
@@ -9,11 +9,11 @@ Read [PROBLEM.md](PROBLEM.md) for purpose and scope. [DESIGN.md](DESIGN.md) defi
 | Actor | Use case | Authority | Requirements |
 |---|---|---|---|
 | Engineer | Provision, configure, diagnose and upgrade an instance | Administrative access to owned instances | FR01–06, FR18–22 |
-| 7orch controller | Grant access, create sessions, supervise work and collect results | Scoped grants and assignment identity | FR07, FR11–18, FR20 |
-| 7orch agent | Delegate work (A) or invoke a native capability (B) | Session-bound capability grant | FR08–12, FR17 |
+| 7codagents-orch | Grant access, create sessions, supervise work and collect results | Scoped grants and assignment identity | FR07, FR11–18, FR20 |
+| Agent managed or extended by 7codagents-orch (indirect consumer) | Delegate work (A) or invoke a native capability (B) | Session-bound capability grant | FR08–12, FR17 |
 | Agent Zero runtime | Execute native operations and expose observations | Native execution within the granted environment | FR06, FR08–10, FR14–17 |
 
-Both modes are required for the integrated release. Administrative operations are not agent capabilities. Product exclusions are defined in PROBLEM.md.
+Both modes are required for the integrated release and must be accessible through the 7codagents-orch provider adapter in both Embedded and Managed operation. Agents are indirect consumers, not independent bridge clients. Administrative operations are not agent capabilities. Product exclusions are defined in PROBLEM.md.
 
 ## Functional requirements
 
@@ -25,7 +25,7 @@ Both modes are required for the integrated release. Administrative operations ar
 | FR04 | Configure native models, providers, projects, profiles, skills and plugins through supported mechanisms. | Apply a representative setting of each supported family; unavailable operations are reported explicitly. |
 | FR05 | Resolve secret references without including secret values in ordinary configuration, events or logs. | Canary secret is absent from exported records and unauthorized responses. |
 | FR06 | Discover runtime, extension, protocol versions and supported operations before accepting work. | Incompatible versions or absent capability cause typed refusal. |
-| FR07 | Bind a 7orch agent and assignment to an owned native session with explicit scope and expiration. | A second agent cannot access the session without a grant; expired grants fail. |
+| FR07 | Bind an agent and assignment identified by 7codagents-orch to an owned native session with explicit scope and expiration. | A second agent cannot access the session without a grant; expired grants fail. |
 | FR08 | Delegate bounded work to Agent Zero (A), preserve session identity and return native response and artifacts. | A configured model completes a fixture delegation; the response remains an observation. |
 | FR09 | Invoke native operations directly (B), without auxiliary model calls for deterministic actions. | Open, inspect and capture a fixture page with model transport disabled; verify captured content. |
 | FR10 | Expose typed browser, desktop, terminal, files, documents and supported knowledge/tool operations. | Run a conformance fixture for each advertised operation; unknown names fail. |
@@ -38,13 +38,13 @@ Both modes are required for the integrated release. Administrative operations ar
 | FR17 | Export artifacts with size, digest, media type, source operation and input revision. | Verify received bytes; reject traversal, symlink escape and size violations. |
 | FR18 | Enforce configured CPU, memory, concurrency and time bounds where supported; report unsupported controls. | Inspect actual container limits; saturate concurrency; reject mandatory unsupported controls. |
 | FR19 | Upgrade and roll back compatible runtime/extension/configuration sets with explicit data migration handling. | Failed readiness restores a compatible prior set or reports blocked recovery; no silent data loss. |
-| FR20 | Provide CLI, versioned API and Go SDK for lifecycle and execution. | CLI and SDK exercise the same service contract and error categories. |
+| FR20 | Provide CLI, versioned API and Go SDK for lifecycle and execution, with a provider adapter in 7codagents-orch. | CLI and SDK exercise the same service contract and error categories; Embedded and Managed consumers route scoped requests through 7codagents-orch. |
 | FR21 | Package bridge executable with native extension, scripts, contracts and default configuration. | Clean machine with required engine installs without local Go/Python build tools. |
 | FR22 | Diagnose availability, configuration drift, compatibility and failed operations without exposing credentials. | Doctor distinguishes engine unavailable, incompatible extension and unhealthy runtime. |
 
 ## Rules and quality requirements
 
-- BR01: 7orch owns mission outcomes and agent authorization; bridge owns runtime operations; Agent Zero owns native execution. A successful native call is not a verified mission.
+- BR01: 7codagents-orch owns mission outcomes and agent authorization; bridge owns runtime operations; Agent Zero owns native execution. A successful native call is not a verified mission.
 - BR02: A and B are explicit modes; no silent fallback from B to A.
 - BR03: No unrestricted Python dispatch, arbitrary import, reflective method selection or administrative Docker access for agents.
 - BR04: Session and operation identities bind instance generation, agent, assignment and grant. Replaced instances cannot accept stale handles.
@@ -60,4 +60,4 @@ Both modes are required for the integrated release. Administrative operations ar
 
 ## Verification
 
-Unit tests cover state transitions, authorization, reconciliation, configuration and errors. Contract tests cover Go/Python request and response shapes. Native integration tests run pinned Agent Zero with a disposable project, local fixture server and isolated credentials. Mixed-mode end-to-end tests prove binding to 7orch; no real-agent support is claimed from fake tests alone.
+Unit tests cover state transitions, authorization, reconciliation, configuration and errors. Contract tests cover Go/Python request and response shapes. Native integration tests run pinned Agent Zero with a disposable project, local fixture server and isolated credentials. Mixed-mode end-to-end tests prove binding to 7codagents-orch; no real-agent support is claimed from fake tests alone.

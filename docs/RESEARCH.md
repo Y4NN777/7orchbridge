@@ -1,14 +1,14 @@
 # Engineering investigation
 
-Revision 0.1
+Revision 0.2
 
 ## Focus
 
-Reuse the native Agent Zero runtime from 7orch agents while managing its operational lifecycle through a compiled integration program. Research supports the design; it is not another product specification.
+Reuse the native Agent Zero runtime through 7codagents-orch while managing its operational lifecycle through a compiled integration program. Research supports the design; it is not another product specification.
 
 ## Source observations
 
-Agent Zero source inspected in the preceding design investigation at `a6e41ca5330af21371f15fc62798f09f0393eedb`. 7orch repository was inspected at `67ef8ffd8a2a4c95119f851075f5d92b7cf14bfe`.
+Agent Zero source inspected in the preceding design investigation at `a6e41ca5330af21371f15fc62798f09f0393eedb`. 7codagents-orch repository was inspected at `67ef8ffd8a2a4c95119f851075f5d92b7cf14bfe`.
 
 | Source | Observation and design consequence |
 |---|---|
@@ -21,7 +21,7 @@ Agent Zero source inspected in the preceding design investigation at `a6e41ca533
 | [Settings](https://github.com/agent0ai/agent-zero/blob/a6e41ca5330af21371f15fc62798f09f0393eedb/helpers/settings.py) | Native read, delta, merge and apply functions favor native configuration ownership. |
 | [Code execution](https://github.com/agent0ai/agent-zero/tree/a6e41ca5330af21371f15fc62798f09f0393eedb/plugins/_code_execution) | Persistent local/SSH shell sessions need explicit ownership, cancellation and output bounds. |
 | [Terminate API](https://github.com/agent0ai/agent-zero/blob/a6e41ca5330af21371f15fc62798f09f0393eedb/api/api_terminate_chat.py) | Chat removal is not demonstrated termination of all external effects. |
-| [7orch architecture](https://github.com/Y4NN777/7codagents-orch/blob/67ef8ffd8a2a4c95119f851075f5d92b7cf14bfe/docs/ARCHITECTURE.md) | Existing orchestration distinguishes A and B; bridge supplies native integration without duplicating mission control. |
+| [7codagents-orch architecture](https://github.com/Y4NN777/7codagents-orch/blob/67ef8ffd8a2a4c95119f851075f5d92b7cf14bfe/docs/ARCHITECTURE.md) | Existing orchestration distinguishes A and B; bridge supplies native integration without duplicating mission control. |
 
 ## Consequential choices
 

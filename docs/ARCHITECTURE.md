@@ -1,6 +1,6 @@
 # Software architecture
 
-Revision 0.1
+Revision 0.2
 
 Implements [SPEC.md](SPEC.md) and [DESIGN.md](DESIGN.md). Source evidence: [RESEARCH.md](RESEARCH.md).
 
@@ -21,11 +21,11 @@ A modular Go application with ports and adapters manages Agent Zero. A thin Pyth
 | Artifacts | Filesystem, SHA-256 | Bounded streaming, content-addressed storage and manifests. |
 | Events | JSON, SSE | Cursor-based event stream; structured slog diagnostics. |
 | Contracts | JSON Schema, OpenAPI | Shared wire format, stable errors, Go/Python conformance fixtures. |
-| SDK | Go | Typed client for 7orch; no dependency on Python types. |
+| SDK | Go | Typed client for 7codagents-orch; no dependency on Python types. |
 | Packaging | Go toolchain, go:embed, Make, Bash, OCI | Single control executable, embedded native assets, pinned runtime. |
 | Verification | Go testing, pytest, ShellCheck | Unit, contract, real-runtime and mixed-mode conformance. |
 
-Use MCP as a 7orch-facing adapter where needed; do not put a second mission controller into the bridge. A2A and ACP are interoperability paths, not required transports for direct native operations. OpenTelemetry export may be added to structured diagnostics when consumed.
+Expose the bridge through the provider adapter in 7codagents-orch. Its agent-facing MCP or native interfaces remain owned by 7codagents-orch; do not require individual agents to call the bridge directly. Use the Go SDK for the system-to-system contract; do not put a second mission controller into the bridge. A2A and ACP are interoperability paths, not required transports for direct native operations. OpenTelemetry export may be added to structured diagnostics when consumed.
 
 ## Code boundaries
 
@@ -86,7 +86,7 @@ Example direct request:
 {"version":1,"operation_id":"op-001","session_id":"s-001","mode":"B","capability":"browser.open","input":{"url":"http://fixture:8080"},"deadline":"2026-12-15T22:00:00Z","input_revision":"fixture-rev-1"}
 ```
 
-Session carries authenticated agent, assignment, instance generation and grant; do not trust caller-supplied identity fields alone. Return operation ID, state, error category, result and artifact references. Error categories: invalid, unauthorized, unsupported, incompatible, conflict, unavailable, deadline, failed, unknown. Duplicate ID with matching canonical request digest returns existing record; mismatching digest conflicts. Use context cancellation for transport but separately reconcile native effects.
+Authenticate the 7codagents-orch service/client and validate its scoped grant; session carries attributed agent, assignment, instance generation and grant; do not trust caller-supplied identity fields alone. Return operation ID, state, error category, result and artifact references. Error categories: invalid, unauthorized, unsupported, incompatible, conflict, unavailable, deadline, failed, unknown. Duplicate ID with matching canonical request digest returns existing record; mismatching digest conflicts. Use context cancellation for transport but separately reconcile native effects.
 
 The private native protocol includes handshake, context creation, typed invoke, status, cancellation and artifact retrieval. Use authenticated private HTTP; isolate the network from agent processes where required. Do not assume upstream session IDs are security credentials.
 
@@ -120,6 +120,6 @@ Install extracts embedded assets into an owned staging directory, validates dige
 | I3 | Delegate through native API, track durable intent and return correlated response. | FR08, FR13, FR16–17 |
 | I4 | Invoke original browser runtime directly with model transport disabled; extend operation catalogue by tested families. | FR09–10, FR12, FR17 |
 | I5 | Cancel, restart, reconcile unknown effects and verify upgrade/rollback. | FR14–15, FR18–19 |
-| I6 | Bind actual 7orch agent through SDK; execute mixed A+B mission and independently verify artifacts. | FR07–12, FR16–17, FR20 |
+| I6 | Integrate the 7codagents-orch provider adapter through the SDK; execute mixed A+B mission and independently verify artifacts. | FR07–12, FR16–17, FR20 |
 
 Both modes are release scope. Each slice includes negative tests and evidence. First complete mixed-mode fixture before claiming integration ready. No test or deployment was performed as part of this document revision.
