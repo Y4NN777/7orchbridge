@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/Y4NN777/7orchbridge/internal/adapters/docker"
 	"github.com/Y4NN777/7orchbridge/internal/application"
@@ -17,9 +19,25 @@ import (
 
 func decodeDelegation(reader io.Reader) (bridge.DelegateRequest, error) {
 	var req bridge.DelegateRequest
-	dec := json.NewDecoder(io.LimitReader(reader, 32769))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || !req.Valid() {
+	raw, e := io.ReadAll(io.LimitReader(reader, 32769))
+	if e != nil || len(raw) > 32768 || !utf8.Valid(raw) {
+		return req, docker.ErrInvalid
+	}
+	// encoding/json otherwise accepts duplicate keys and case aliases.
+	fields := map[string]any{"version": &req.Version, "session": &req.Session, "operation": &req.Operation, "mode": &req.Mode, "capability": &req.Capability, "message": &req.Message, "deadline": &req.Deadline}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if start, e := dec.Token(); e != nil || start != json.Delim('{') {
+		return bridge.DelegateRequest{}, docker.ErrInvalid
+	}
+	for dec.More() {
+		token, e := dec.Token()
+		key, ok := token.(string)
+		if e != nil || !ok || fields[key] == nil || dec.Decode(fields[key]) != nil {
+			return bridge.DelegateRequest{}, docker.ErrInvalid
+		}
+		delete(fields, key)
+	}
+	if end, e := dec.Token(); e != nil || end != json.Delim('}') || len(fields) != 0 || dec.Decode(new(any)) != io.EOF || !req.Valid() {
 		return bridge.DelegateRequest{}, docker.ErrInvalid
 	}
 	return req, nil
@@ -28,6 +46,10 @@ func decodeDelegation(reader io.Reader) (bridge.DelegateRequest, error) {
 // Only the administrator can select a delegation-enabled server. Worker
 // input cannot select an instance, grant, model, profile or endpoint.
 func delegationHandler(scope []string, enabled bool, next http.Handler) http.Handler {
+	return serveDelegations(scope, enabled, next, docker.Local())
+}
+
+func serveDelegations(scope []string, enabled bool, next http.Handler, host application.Delegator) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/delegations" {
 			next.ServeHTTP(w, r)
@@ -46,7 +68,7 @@ func delegationHandler(scope []string, enabled bool, next http.Handler) http.Han
 			w.WriteHeader(400)
 			return
 		}
-		result, e := delegateCommand(r.Context(), scope, req, docker.Local())
+		result, e := delegateCommand(r.Context(), scope, req, host)
 		switch e {
 		case nil:
 			w.Header().Set("Content-Type", "application/json")
