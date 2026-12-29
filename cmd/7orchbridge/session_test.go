@@ -57,3 +57,11 @@ func TestAdminSessions(t *testing.T) {
 		t.Fatal(e, f.creates)
 	}
 }
+
+func TestCaptureCommand(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	_, e := run(context.Background(), []string{"session-capture", "lab", strings.Repeat("a", 64), "g", "agent", "assignment", "m", "3", "op", "hello", "4102444800"})
+	if e != store.ErrDenied {
+		t.Fatal("missing grant", e)
+	}
+}

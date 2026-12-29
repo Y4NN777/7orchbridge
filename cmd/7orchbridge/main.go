@@ -27,6 +27,8 @@ func run(ctx context.Context, args []string) (any, error) {
 	defer unlock()
 	host := docker.Local()
 	switch {
+	case action == "session-capture":
+		return captureCommand(ctx, dir, host, id, args[2:])
 	case action == "session-issue" || action == "session-open" || action == "session-check" || action == "session-revoke":
 		return sessionCommand(ctx, filepath.Join(dir, "bridge.db"), host, action, id, args[2:])
 	case len(args) == 4 && (action == "upgrade-plugin" || action == "rollback-plugin"):

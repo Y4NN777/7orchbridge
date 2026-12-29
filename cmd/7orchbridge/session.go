@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -69,6 +71,41 @@ func sessionCommand(ctx context.Context, path string, host sessionHost, verb, id
 	case nil:
 		return out, nil
 	case store.ErrDenied, store.ErrConflict, application.ErrUnknown:
+		return nil, e
+	default:
+		return nil, docker.ErrUnknown
+	}
+}
+
+func captureCommand(ctx context.Context, dir string, host application.Browser, id string, args []string) (any, error) {
+	if len(args) != 9 {
+		return nil, docker.ErrInvalid
+	}
+	rev, e := strconv.ParseInt(args[5], 10, 64)
+	if e != nil || rev < 0 {
+		return nil, docker.ErrInvalid
+	}
+	deadline, e := strconv.ParseInt(args[8], 10, 64)
+	if e != nil {
+		return nil, docker.ErrInvalid
+	}
+	a := store.Subject{Agent: args[2], Assignment: args[3], Mission: args[4], Revision: rev, Instance: id, Generation: args[0]}
+	db, e := store.Open(filepath.Join(dir, "bridge.db"))
+	if e != nil {
+		return nil, docker.ErrUnavailable
+	}
+	defer db.Close()
+	root := filepath.Join(dir, "artifacts")
+	if os.Mkdir(root, 0700) != nil {
+		if st, err := os.Lstat(root); err != nil || !st.IsDir() {
+			return nil, docker.ErrUnavailable
+		}
+	}
+	receipt, e := application.Capture(ctx, db, host, root, a, args[1], args[6], args[7], deadline)
+	switch e {
+	case nil:
+		return receipt, nil
+	case store.ErrConflict, store.ErrDenied:
 		return nil, e
 	default:
 		return nil, docker.ErrUnknown
