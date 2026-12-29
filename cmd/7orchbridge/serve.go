@@ -87,6 +87,29 @@ func serveSession(args []string) error {
 
 func operationHandler(scope []string, sessions http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/events" {
+			q := r.URL.Query()
+			if r.Method != "GET" || r.Host != "bridge" || r.ContentLength != 0 || r.URL.RawPath != "" || len(q) != 2 || q.Encode() != r.URL.RawQuery || len(q["after"]) != 1 || len(q["limit"]) != 1 {
+				w.WriteHeader(400)
+				return
+			}
+			args := append([]string{"session-events"}, scope...)
+			result, e := run(r.Context(), append(args, q.Get("after"), q.Get("limit")))
+			switch e {
+			case nil:
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(result)
+			case store.ErrConflict:
+				w.WriteHeader(409)
+			case store.ErrDenied:
+				w.WriteHeader(403)
+			case docker.ErrInvalid:
+				w.WriteHeader(400)
+			default:
+				w.WriteHeader(503)
+			}
+			return
+		}
 		if r.URL.Path != "/v1/operations" {
 			sessions.ServeHTTP(w, r)
 			return

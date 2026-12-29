@@ -127,3 +127,41 @@ func captureCommand(ctx context.Context, dir string, host application.Browser, i
 		return nil, docker.ErrUnknown
 	}
 }
+
+// Event reads do not acquire the mutation lock, so callers can observe
+// committed intent while an external call is still running.
+func eventCommand(ctx context.Context, path, id string, args []string) (any, error) {
+	if len(args) != 8 {
+		return nil, docker.ErrInvalid
+	}
+	rev, e := strconv.ParseInt(args[5], 10, 64)
+	if e != nil || rev < 0 {
+		return nil, docker.ErrInvalid
+	}
+	after, e := strconv.ParseInt(args[6], 10, 64)
+	if e != nil || after < 0 {
+		return nil, docker.ErrInvalid
+	}
+	limit, e := strconv.Atoi(args[7])
+	if e != nil || limit < 1 || limit > 100 {
+		return nil, docker.ErrInvalid
+	}
+	a := store.Subject{Agent: args[2], Assignment: args[3], Mission: args[4], Revision: rev, Instance: id, Generation: args[0]}
+	if st, e := os.Lstat(path); e != nil || !st.Mode().IsRegular() {
+		return nil, docker.ErrUnavailable
+	}
+	db, e := store.Open(path)
+	if e != nil {
+		return nil, docker.ErrUnavailable
+	}
+	defer db.Close()
+	page, e := db.OperationEvents(ctx, a, args[1], after, limit)
+	switch e {
+	case nil:
+		return page, nil
+	case store.ErrConflict, store.ErrDenied:
+		return nil, e
+	default:
+		return nil, docker.ErrUnavailable
+	}
+}

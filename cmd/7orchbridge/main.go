@@ -20,6 +20,9 @@ func run(ctx context.Context, args []string) (any, error) {
 	}
 	dir := filepath.Join(home, ".local", "state", "7orchbridge")
 	action, id := args[0], args[1]
+	if action == "session-events" {
+		return eventCommand(ctx, filepath.Join(dir, "bridge.db"), id, args[2:])
+	}
 	unlock, e := lockInstance(dir, id)
 	if e != nil {
 		return nil, e

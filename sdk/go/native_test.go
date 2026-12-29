@@ -84,10 +84,28 @@ func TestNativeSession(t *testing.T) {
 	if e != nil || !bytes.Equal(repeat.Data, shot.Data) {
 		t.Fatal("duplicate", e)
 	}
+	start, e := client.Events(ctx, first.ID, 0, 1)
+	if e != nil || !start.More || len(start.Events) != 1 || start.Events[0].State != "dispatching" || start.Events[0].Operation != label {
+		t.Fatal("first page", e)
+	}
+	resumed, e := New(ready.Socket)
+	if e != nil {
+		t.Fatal(e)
+	}
+	end, e := resumed.Events(ctx, first.ID, start.Cursor, 1)
+	if e != nil || end.More || len(end.Events) != 1 || end.Events[0].State != "completed" || end.Events[0].Operation != label {
+		t.Fatal("resume", e)
+	}
+	if _, e = resumed.Events(ctx, first.ID, end.Cursor+1, 1); e != ErrConflict {
+		t.Fatal("foreign cursor", e)
+	}
 	if e = command("session-revoke").Run(); e != nil {
 		t.Fatal("revoke", e)
 	}
 	revoked = true
+	if _, e = client.Events(ctx, first.ID, 0, 1); e != ErrDenied {
+		t.Fatal("event after withdrawal", e)
+	}
 	if _, e = client.Capture(ctx, first, label, label, deadline); e != ErrDenied {
 		t.Fatal("artifact after withdrawal", e)
 	}
