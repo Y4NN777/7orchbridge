@@ -76,7 +76,9 @@ The planned Go executable embeds the native plugin, configuration templates and 
 
 ## Development status
 
-**I1 in progress — isolated local qualification**
+**Local preview — authenticated discovery and persisted project inheritance**
+
+See the [configuration procedure and grant coverage](docs/verification/I2.md). The two execution modes remain under development.
 
 The administrator CLI talks to the local Docker Engine over its Unix socket (API 1.44). Build with Go 1.22 or later. The checks also require Python 3 and a Go race detector toolchain. The commands below use jq, Docker CLI and Bash.
 
