@@ -3,6 +3,7 @@ check:
 	python3 -B tests/handshake.py
 	python3 -B tests/context.py
 	python3 -B tests/capture.py
+	PYTHONPATH=assets python3 -B tests/capture_probe.py
 	PYTHONPATH=assets python3 -B tests/probe_test.py
 	PYTHONPATH=assets python3 -B tests/context_probe.py
 	PYTHONPATH=assets python3 -B tests/settings_test.py

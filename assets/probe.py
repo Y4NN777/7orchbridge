@@ -1,4 +1,7 @@
-"""Run only inside the managed runtime. Exit status is the only output."""
+"""Run only inside the managed runtime. Only a scoped capture may emit bytes."""
+import base64
+import os
+import secrets
 import http.client
 import json
 import subprocess
@@ -50,15 +53,17 @@ def native_call(version, authenticated):
             raise RuntimeError("unconfigured")
         headers["X-API-KEY"] = key
     # The pinned Docker launcher sets --port=80 on the UI process only.
-    conn = http.client.HTTPConnection("127.0.0.1", 80, timeout=5)
+    capture = isinstance(version, dict) and version.get("action") == "browser.capture"
+    limit = 1450000 if capture else 4096
+    conn = http.client.HTTPConnection("127.0.0.1", 80, timeout=40 if capture else 5)
     try:
         conn.request("POST", "/api/plugins/orchbridge/handshake",
                      body=json.dumps(version if isinstance(version, dict) else {"protocol": version}), headers=headers)
         response = conn.getresponse()
         if response.status != 200:
             return response.status, None
-        body = response.read(4097)
-        if len(body) > 4096:
+        body = response.read(limit+1)
+        if len(body) > limit:
             return 200, None
         return 200, json.loads(body)
     finally:
@@ -82,10 +87,45 @@ def project_setting(settings, action):
     return 11 if actual else 10
 
 
+def capture_bytes(call, payload):
+    if payload.get("action") != "browser.capture":
+        raise ValueError("invalid")
+    body = dict(payload, ticket=secrets.token_hex(32))
+    path = "/tmp/orchbridge-" + body["ticket"]
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(json.dumps(body, sort_keys=True).encode())
+        status, receipt = call(body, True)
+        expected = {k: v for k, v in payload.items() if k not in ("action", "deadline")}
+        if status != 200 or not isinstance(receipt, dict):
+            raise ValueError("unconfirmed")
+        image = receipt.pop("image", None)
+        if receipt != dict(expected, mime="image/jpeg") or type(receipt["protocol"]) is not int:
+            raise ValueError("unconfirmed")
+        return base64.b64decode(image, validate=True)
+    finally:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+
 if __name__ == "__main__":
     try:
+        capture = sys.argv[1:] == ["capture"]
+        if capture:
+            output = os.dup(1)
+            with open(os.devnull, "wb") as sink:
+                os.dup2(sink.fileno(), 1)
         passed = runtime_matches() and qualify(native_call)
         if passed and len(sys.argv) > 1:
+            if capture:
+                payload = json.loads(sys.stdin.buffer.read(4096))
+                image = capture_bytes(native_call, payload)
+                with os.fdopen(output, "wb") as out:
+                    out.write(image)
+                raise SystemExit(0)
             if len(sys.argv) != 2:
                 raise SystemExit(2)
             if sys.argv[1].startswith("{"):
