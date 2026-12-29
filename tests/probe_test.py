@@ -1,9 +1,25 @@
 import unittest
 
-from probe import qualify
+import sys
+from types import ModuleType
+from unittest.mock import patch
+
+from probe import qualify, native_call
 
 
 class Qualification(unittest.TestCase):
+    def test_pinned_docker_port(self):
+        helpers = ModuleType("helpers")
+        helpers.runtime = ModuleType("helpers.runtime")
+        helpers.runtime.get_web_ui_port = lambda: 5000
+        settings = ModuleType("helpers.settings")
+        settings.get_settings = lambda: {}
+        with patch.dict(sys.modules, {"helpers": helpers, "helpers.settings": settings}), \
+                patch("probe.http.client.HTTPConnection") as http:
+            http.return_value.getresponse.return_value.status = 401
+            self.assertEqual(native_call(1, False), (401, None))
+            http.assert_called_once_with("127.0.0.1", 80, timeout=5)
+
     def test_requires_native_auth_and_matching_protocol(self):
         good = {"protocol": 1, "extension": "0.1.0", "operations": []}
 

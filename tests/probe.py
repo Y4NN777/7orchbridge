@@ -16,7 +16,6 @@ def qualify(call):
 
 
 def native_call(version, authenticated):
-    from helpers import runtime
     from helpers.settings import get_settings
 
     headers = {"Content-Type": "application/json"}
@@ -25,7 +24,8 @@ def native_call(version, authenticated):
         if not key:
             raise RuntimeError("unconfigured")
         headers["X-API-KEY"] = key
-    conn = http.client.HTTPConnection("127.0.0.1", runtime.get_web_ui_port(), timeout=5)
+    # The pinned Docker launcher sets --port=80 on the UI process only.
+    conn = http.client.HTTPConnection("127.0.0.1", 80, timeout=5)
     try:
         conn.request("POST", "/api/plugins/orchbridge/handshake",
                      body=json.dumps({"protocol": version}), headers=headers)
