@@ -82,3 +82,28 @@ func TestInstallGenerationMismatch(t *testing.T) {
 		t.Fatalf("uncertain installation returned %v", err)
 	}
 }
+
+func TestInstallStagesOnlyOnNewVolume(t *testing.T) {
+	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
+	created := strings.Repeat("b", 64)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case "POST":
+			json.NewEncoder(w).Encode(map[string]string{"Id": created})
+		case "GET":
+			json.NewEncoder(w).Encode(map[string]any{"Id": created, "Name": "/7orchbridge-lab", "Config": map[string]any{"Image": image, "Labels": map[string]string{owner: "lab"}}, "HostConfig": map[string]any{"NetworkMode": "none", "Memory": 3 << 30, "NanoCPUs": 1e9, "PidsLimit": 384}, "Mounts": []map[string]string{{"Type": "volume", "Destination": "/a0/usr"}}})
+		case "PUT":
+			if r.URL.Path != "/v1.44/containers/"+created+"/archive" || r.URL.Query().Get("path") != "/a0/usr" || r.Header.Get("Content-Type") != "application/x-tar" || r.ContentLength <= 0 {
+				t.Error("incorrect staging request")
+			}
+			w.WriteHeader(500)
+		default:
+			t.Error("unexpected action")
+		}
+	}))
+	defer server.Close()
+	c := Controller{Client: &http.Client{Transport: redirect{server.URL}}}
+	if _, err := c.Action(context.Background(), "install", "lab", image); err != ErrUnknown {
+		t.Fatalf("failed staging returned %v", err)
+	}
+}

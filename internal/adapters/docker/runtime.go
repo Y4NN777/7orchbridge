@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+
+	"github.com/Y4NN777/7orchbridge/assets"
 )
 
 const owner = "dev.7orchbridge.instance"
@@ -43,7 +45,11 @@ func Local() Controller {
 }
 func (c Controller) call(ctx context.Context, method, path string, payload, dest any) error {
 	var b bytes.Buffer
-	if payload != nil {
+	contentType := "application/json"
+	if archive, ok := payload.([]byte); ok {
+		b.Write(archive)
+		contentType = "application/x-tar"
+	} else if payload != nil {
 		if json.NewEncoder(&b).Encode(payload) != nil {
 			return ErrInvalid
 		}
@@ -52,7 +58,7 @@ func (c Controller) call(ctx context.Context, method, path string, payload, dest
 	if e != nil {
 		return ErrInvalid
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	res, e := c.Client.Do(req)
 	if e != nil {
 		if method != "GET" {
@@ -113,6 +119,10 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 	}
 	name := "7orchbridge-" + id
 	if action == "install" {
+		bundle, err := assets.Bundle()
+		if err != nil {
+			return Status{}, ErrUnavailable
+		}
 		// An anonymous volume cannot silently reuse another instance's state.
 		body := map[string]any{"Image": image, "Labels": map[string]string{owner: id}, "Volumes": map[string]any{"/a0/usr": struct{}{}}, "HostConfig": map[string]any{"NetworkMode": "none", "Memory": 3 << 30, "NanoCPUs": 1e9, "PidsLimit": 384, "LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "10m", "max-file": "2"}}}}
 		var created struct{ ID string }
@@ -123,7 +133,10 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 			return Status{}, ErrUnknown
 		}
 		state, err := c.inspect(ctx, id, image, created.ID)
-		if err != nil || state.Generation != created.ID {
+		if err != nil || state.Generation != created.ID || state.Running {
+			return Status{}, ErrUnknown
+		}
+		if err = c.call(ctx, "PUT", "/containers/"+created.ID+"/archive?path=/a0/usr&noOverwriteDirNonDir=true", bundle, nil); err != nil {
 			return Status{}, ErrUnknown
 		}
 		return state, nil
