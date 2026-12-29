@@ -31,7 +31,7 @@ func TestSessionClient(t *testing.T) {
 	}
 	ctx := context.Background()
 	id := strings.Repeat("a", 32)
-	valid := fmt.Sprintf(`{"version":1,"session":"%s","bound":true,"expires":4102444800}`, id)
+	valid := fmt.Sprintf(`{"version":1,"session":"%s","bound":true,"expires":4102444800,"grant":"g","agent":"worker","assignment":"a","mission":"m","revision":1,"instance":"lab","generation":"%s"}`, id, id+id)
 	replies <- valid
 	got, e := client.Open(ctx)
 	if e != nil || got.ID != id || <-calls != "POST /v1/sessions" {

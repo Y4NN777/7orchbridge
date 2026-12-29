@@ -76,7 +76,7 @@ func (c *Client) Capture(ctx context.Context, s Session, id, label string, deadl
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	input, _ := json.Marshal(map[string]string{"label": label})
-	if dec.Decode(&result) != nil || dec.Decode(new(any)) != io.EOF || result.Version != 1 || result.Session != s.ID || result.ID != id || result.Revision < 0 || result.Input != fmt.Sprintf("sha256:%x", sha256.Sum256(input)) {
+	if dec.Decode(&result) != nil || dec.Decode(new(any)) != io.EOF || result.Version != 1 || result.Session != s.ID || result.ID != id || result.Revision != s.Revision || result.Input != fmt.Sprintf("sha256:%x", sha256.Sum256(input)) {
 		return zero, ErrInvalid
 	}
 	switch result.State {

@@ -17,10 +17,17 @@ type NativeContext interface {
 	Context(ctx context.Context, instance, generation, session, binding string, expires int64, create bool) error
 }
 type SessionResult struct {
-	Version int    `json:"version"`
-	ID      string `json:"session"`
-	Bound   bool   `json:"bound"`
-	Expires int64  `json:"expires"`
+	Grant      string `json:"grant"`
+	Agent      string `json:"agent"`
+	Assignment string `json:"assignment"`
+	Mission    string `json:"mission"`
+	Revision   int64  `json:"revision"`
+	Instance   string `json:"instance"`
+	Generation string `json:"generation"`
+	Version    int    `json:"version"`
+	ID         string `json:"session"`
+	Bound      bool   `json:"bound"`
+	Expires    int64  `json:"expires"`
 }
 
 // Session accepts only a subject established by the controller. Native
@@ -51,7 +58,7 @@ func Session(ctx context.Context, db *store.Store, host NativeContext, a store.S
 	if current != id || until != expires || !confirmed {
 		return zero, ErrUnknown
 	}
-	return SessionResult{1, id, true, expires}, nil
+	return SessionResult{Version: 1, ID: id, Bound: true, Expires: expires, Grant: grant, Agent: a.Agent, Assignment: a.Assignment, Mission: a.Mission, Revision: a.Revision, Instance: a.Instance, Generation: a.Generation}, nil
 }
 
 func binding(a store.Subject, grant, id string, expires int64) string {

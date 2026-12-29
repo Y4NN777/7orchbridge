@@ -60,6 +60,9 @@ func TestNativeSession(t *testing.T) {
 	if e != nil {
 		t.Fatal("native bind", e)
 	}
+	if first.Grant != scope[2] || first.Agent != "sdk-agent" || first.Assignment != "assignment" || first.Mission != "fixture" || first.Revision != 1 || first.Instance != "qualification" || first.Generation != gen {
+		t.Fatal("native identity mismatch")
+	}
 	if _, e = client.Open(ctx); e != ErrConflict {
 		t.Fatal("duplicate", e)
 	}

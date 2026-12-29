@@ -26,10 +26,17 @@ var (
 )
 
 type Session struct {
-	Version int    `json:"version"`
-	ID      string `json:"session"`
-	Bound   bool   `json:"bound"`
-	Expires int64  `json:"expires"`
+	Grant      string `json:"grant"`
+	Agent      string `json:"agent"`
+	Assignment string `json:"assignment"`
+	Mission    string `json:"mission"`
+	Revision   int64  `json:"revision"`
+	Instance   string `json:"instance"`
+	Generation string `json:"generation"`
+	Version    int    `json:"version"`
+	ID         string `json:"session"`
+	Bound      bool   `json:"bound"`
+	Expires    int64  `json:"expires"`
 }
 
 type Client struct{ http *http.Client }
@@ -83,7 +90,7 @@ func (c *Client) session(ctx context.Context, method, path string) (Session, err
 	var result Session
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if len(raw) > 4096 || dec.Decode(&result) != nil || dec.Decode(new(any)) != io.EOF || result.Version != 1 || !result.Bound || !sessionID.MatchString(result.ID) || result.Expires <= time.Now().Unix() {
+	if len(raw) > 4096 || dec.Decode(&result) != nil || dec.Decode(new(any)) != io.EOF || result.Grant == "" || result.Agent == "" || result.Assignment == "" || result.Mission == "" || result.Revision < 0 || result.Instance == "" || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(result.Generation) || result.Version != 1 || !result.Bound || !sessionID.MatchString(result.ID) || result.Expires <= time.Now().Unix() {
 		return zero, ErrInvalid
 	}
 	return result, nil
