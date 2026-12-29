@@ -14,7 +14,7 @@ import (
 )
 
 func TestOwnedInstance(t *testing.T) {
-	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
+	image := QualifiedImage
 	generation := strings.Repeat("b", 64)
 	running, owned, intact := false, false, false
 	writes := 0
@@ -97,7 +97,7 @@ func (d redirect) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestInstallGenerationMismatch(t *testing.T) {
-	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
+	image := QualifiedImage
 	created := strings.Repeat("b", 64)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
@@ -125,7 +125,7 @@ func TestInstallGenerationMismatch(t *testing.T) {
 }
 
 func TestInstallStagesOnlyOnNewVolume(t *testing.T) {
-	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
+	image := QualifiedImage
 	created := strings.Repeat("b", 64)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -146,5 +146,17 @@ func TestInstallStagesOnlyOnNewVolume(t *testing.T) {
 	c := Controller{Client: &http.Client{Transport: redirect{server.URL}}}
 	if _, err := c.Action(context.Background(), "install", "lab", image); err != ErrUnknown {
 		t.Fatalf("failed staging returned %v", err)
+	}
+}
+
+func TestUnpairedImage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("engine contacted for unsupported release")
+		w.WriteHeader(400)
+	}))
+	defer server.Close()
+	c := Controller{Client: &http.Client{Transport: redirect{server.URL}}}
+	if _, err := c.Action(context.Background(), "install", "lab", "agent0ai/agent-zero@sha256:"+strings.Repeat("f", 64)); err != ErrInvalid {
+		t.Fatal(err)
 	}
 }

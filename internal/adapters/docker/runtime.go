@@ -16,6 +16,9 @@ import (
 	"github.com/Y4NN777/7orchbridge/assets"
 )
 
+// QualifiedImage pins the linux/amd64 candidate paired with discovery v1.
+const QualifiedImage = "agent0ai/agent-zero@sha256:28a9a19e3168d44d53c78fb1a6c7cf086c9e7d6d621d906660d5ec1170d065c1"
+
 const owner = "dev.7orchbridge.instance"
 
 var (
@@ -24,7 +27,6 @@ var (
 	ErrConflict    = errors.New("conflict")
 	ErrUnknown     = errors.New("unknown")
 	key            = regexp.MustCompile("^[a-z][a-z0-9-]{0,39}$")
-	imageID        = regexp.MustCompile("^agent0ai/agent-zero@sha256:[0-9a-f]{64}$")
 	hash           = regexp.MustCompile("^[0-9a-f]{64}$")
 )
 
@@ -114,7 +116,7 @@ func (c Controller) inspect(ctx context.Context, id, image, ref string) (Status,
 	return Status{1, id, d.ID, image, d.State.Running}, nil
 }
 func (c Controller) Action(ctx context.Context, action, id, image string) (Status, error) {
-	if !key.MatchString(id) || !imageID.MatchString(image) {
+	if !key.MatchString(id) || image != QualifiedImage {
 		return Status{}, ErrInvalid
 	}
 	name := "7orchbridge-" + id
