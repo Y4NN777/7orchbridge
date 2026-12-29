@@ -8,6 +8,14 @@ from probe import qualify, native_call
 
 
 class Qualification(unittest.TestCase):
+    def test_runtime_revision(self):
+        from probe import runtime_matches
+        with patch("subprocess.check_output") as git:
+            git.return_value = "a" * 40
+            self.assertFalse(runtime_matches())
+            git.return_value = "2b0b3a416d80638379dc575798a4174ab4d3e1d9\n"
+            self.assertTrue(runtime_matches())
+
     def test_rejects_runtime_accepting_invalid_key(self):
         def call(version, authenticated):
             if authenticated is False:

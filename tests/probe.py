@@ -1,6 +1,13 @@
 """Run only inside the managed runtime. Exit status is the only output."""
 import http.client
 import json
+import subprocess
+
+
+def runtime_matches():
+    revision = subprocess.check_output(
+        ["git", "-C", "/a0", "rev-parse", "HEAD"], text=True, timeout=5)
+    return revision.strip() == "2b0b3a416d80638379dc575798a4174ab4d3e1d9"
 
 
 def qualify(call):
@@ -46,7 +53,7 @@ def native_call(version, authenticated):
 
 if __name__ == "__main__":
     try:
-        passed = qualify(native_call)
+        passed = runtime_matches() and qualify(native_call)
     except Exception:
         passed = False
     raise SystemExit(0 if passed else 1)
