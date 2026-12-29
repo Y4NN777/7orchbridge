@@ -76,9 +76,23 @@ The planned Go executable embeds the native plugin, configuration templates and 
 
 ## Development status
 
-**Early development — v0.2 Design**
+**I1 in progress — isolated local qualification**
 
-The product requirements, system design and software architecture are established. Runtime integration, native bindings and conformance tests are the next implementation steps.
+The administrator CLI talks to the local Docker Engine over its Unix socket (API 1.44). Build with Go 1.22 or later. The checks also require Python 3 and a Go race detector toolchain.
+
+```sh
+make check
+make build
+# Set IMAGE to a locally available agent0ai/agent-zero@sha256 digest.
+bin/7orchbridge install qualification "$IMAGE"
+bin/7orchbridge start qualification "$IMAGE"
+bin/7orchbridge inspect qualification "$IMAGE"
+bin/7orchbridge stop qualification "$IMAGE"
+```
+
+Use a fresh name. Installation creates a dedicated container with an anonymous data volume at `/a0/usr`, one CPU, 3 GiB RAM, a 384 PID limit, no external network and no published ports. Stop preserves the volume. Before starting a stopped container, the controller compares the plugin files with the embedded copy. A repeated start of a running instance only inspects its Docker state. On `unknown`, inspect and reconcile the instance before any retry. Keep Docker access with the operator.
+
+The v1 discovery handler advertises zero operations. The unit tests use a simulated Docker API and a stub native base class. They cover ownership, generation changes, partial installation and protocol rejection. A running container alone gives no evidence of authenticated discovery, runtime compatibility or successful work. Both delegated sessions and direct operations remain pending. See the [integration sequence](docs/ARCHITECTURE.md).
 
 ## Documentation
 
