@@ -12,3 +12,11 @@ build:
 	CGO_ENABLED=0 go build -o bin/7orchbridge ./cmd/7orchbridge
 integration: build
 	tests/qualification.sh
+
+.PHONY: package
+package:
+	mkdir -p bin/linux-amd64
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/linux-amd64/7orchbridge ./cmd/7orchbridge
+	cp assets/configs/release.json assets/schemas/discovery-v1.json README.md NOTICE bin/linux-amd64/
+	cd bin/linux-amd64 && sha256sum 7orchbridge release.json discovery-v1.json README.md NOTICE > SHA256SUMS && sha256sum -c SHA256SUMS
+	tar -czf bin/7orchbridge-linux-amd64.tar.gz -C bin/linux-amd64 7orchbridge release.json discovery-v1.json README.md NOTICE SHA256SUMS
