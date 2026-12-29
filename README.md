@@ -78,7 +78,7 @@ The planned Go executable embeds the native plugin, configuration templates and 
 
 **Local preview — authenticated native contexts and persisted project inheritance**
 
-See the [configuration procedure](docs/verification/I2.md) and [offline context setup and SDK](docs/verification/native-context.md). The two execution modes remain under development.
+See the [configuration procedure](docs/verification/I2.md) and [offline context setup and SDK](docs/verification/native-context.md). The [mode B browser qualification](docs/verification/browser.md) covers a local page. Mode A remains under development.
 
 The administrator CLI talks to the local Docker Engine over its Unix socket (API 1.44). Build with Go 1.22 or later. The checks also require Python 3 and a Go race detector toolchain. The commands below use jq, Docker CLI and Bash.
 
@@ -105,7 +105,7 @@ If the Docker create request times out, wait for the Engine to finish and inspec
 
 `make package` produces a Linux amd64 archive in `bin/`. The image is separate. The extracted executable includes the plugin and the diagnostic probe. The release manifest identifies the one accepted image. The packaged command does not need a host Python interpreter. See the [local qualification record](docs/verification/I1.md) in the source tree.
 
-The v1 discovery handler advertises zero operations. The unit tests use a simulated Docker API and a stub native base class. They cover ownership, generation changes, partial installation and protocol rejection. A running container alone gives no evidence of authenticated discovery, runtime compatibility or successful work. Empty native sessions are supported. Model delegation and direct browser operations remain pending. See the [integration sequence](docs/ARCHITECTURE.md).
+The 0.3.0 extension advertises browser.capture on protocol 1. The unit tests use a simulated Docker API and a stub native base class. They cover ownership, generation changes, partial installation and protocol rejection. A running container alone gives no evidence of authenticated discovery, runtime compatibility or successful work. Empty native sessions are supported. Model delegation and arbitrary site navigation remain outside the qualified scope. See the [integration sequence](docs/ARCHITECTURE.md).
 
 ## Documentation
 
