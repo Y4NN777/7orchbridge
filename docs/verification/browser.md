@@ -19,7 +19,7 @@ tests/browser.sh
 
 The CLI accepts `session-capture SCOPE OPERATION LABEL DEADLINE` where SCOPE follows the [session procedure](native-context.md). Specify an absolute Unix deadline within the grant. The grant triple is `B browser.capture sha256:HEX`. Hash the exact UTF-8 JSON bytes `{"label":"example"}` without a newline, replacing example with the requested label. Only the operation listed in discovery is executable.
 
-The v3 journal records a single-use scope and dispatch intent in the same transaction. A caller repeating the identical request receives the recorded status and a verified artifact when available. A repeated ID with changed inputs conflicts. Check the state explicitly. An interrupted dispatch can remain dispatching or unknown. The bridge does not infer success or redispatch. The event journal does not yet implement cancellation, cursor delivery or reconciliation of all uncertain effects.
+The v3 journal records a single-use scope and dispatch intent in the same transaction. A caller repeating the identical request receives the recorded status and a verified artifact when available. A repeated ID with changed inputs conflicts. Check the state explicitly. An interrupted dispatch can remain dispatching or unknown. The bridge does not infer success or redispatch. Cancellation and reconciliation of all uncertain effects remain open.
 
 ## Evidence and limits
 
@@ -37,3 +37,36 @@ ORCHBRIDGE_TEST_GENERATION="$GENERATION" go test -race -count=1 -v ./sdk/go
 ```
 
 The [private session service](native-context.md) also accepts POST `/v1/operations`. Use `Client.Capture(ctx, session, operationID, label, deadline)` on its private socket. The SDK checks the returned input digest, session and operation, byte count, MIME, SHA-256 and JPEG header. The caller must compare the recorded revision to its current mission and independently check the content before accepting a result. The CLI and service require the Docker CLI for the bounded capture stream.
+
+## Reading the operation journal
+
+The CLI command `session-events SCOPE AFTER LIMIT` and the private GET
+route `/v1/events?after=0&limit=10` read committed events for the current
+grant only. Use `client.Events(ctx, session.ID, cursor, limit)` from Go.
+Start at zero and use the returned cursor on each new request. Limits
+range from 1 to 100. Each event contains the operation ID, sequence,
+state and UTC recording time. No payload, diagnostic log or image appears
+in the event page.
+
+Sequence numbers are global. A numeric gap can belong to a different
+grant. If a nonzero cursor is absent or belongs to another session,
+the service returns conflict. A caller may explicitly resynchronize
+from zero. The service never rewinds automatically. An expired or
+revoked grant cannot read the journal. Reads do not take the instance
+mutation lock, so dispatch intent can be observed during execution.
+
+The live test at `58a3c0c` resumed after the first dispatch event from a
+second SDK client. It matched the completion to the same operation,
+refused a nonexistent cursor and denied the page after withdrawal.
+The test used a real offline browser and a private socket. Whole-process
+failure during browser execution was not simulated by this check.
+
+## Orchestrator pairing
+
+The 7codagents-orch adapter at `4acdb4a` connected to bridge `bccbd0a`
+and independently checked the JPEG marker and digest. The optional
+MCP build at `b72f586` exercised the same path through a Bubblewrap
+relay. The 12,200-byte image had SHA-256
+`5df68451478919759e6701c8306c4d9c9272338720ecbee30a350d27d3596f29`.
+The fixture used a synthetic client identity, no coding-agent process.
+See the orchestrator's `docs/CLI.md` for the paired local build.
