@@ -11,6 +11,7 @@ check:
 	bash -n tests/restart.sh
 	bash -n tests/configuration.sh
 	bash -n tests/session.sh
+	bash -n tests/browser.sh
 	bash -n scripts/notices.sh
 	bash -n scripts/cache-tokenizer.sh
 	test -z "$$(gofmt -l .)"
