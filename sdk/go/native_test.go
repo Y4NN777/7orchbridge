@@ -1,0 +1,73 @@
+package bridge
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"testing"
+	"time"
+)
+
+// Explicit opt-in. Uses a dedicated running fixture with offline vocabulary.
+func TestNativeSession(t *testing.T) {
+	gen := os.Getenv("ORCHBRIDGE_TEST_GENERATION")
+	if gen == "" {
+		t.Skip("set ORCHBRIDGE_TEST_GENERATION for the dedicated fixture")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 130*time.Second)
+	defer cancel()
+	scope := []string{"qualification", gen, fmt.Sprintf("sdk-%d", time.Now().UnixNano()), "sdk-agent", "assignment", "fixture", "1"}
+	command := func(verb string, extra ...string) *exec.Cmd {
+		args := append([]string{verb}, scope...)
+		return exec.CommandContext(ctx, "../../bin/7orchbridge", append(args, extra...)...)
+	}
+	if e := command("session-issue", fmt.Sprint(time.Now().Unix()+300), "B", "browser.open", fmt.Sprintf("sha256:%064x", 1)).Run(); e != nil {
+		t.Fatal("issue", e)
+	}
+	revoked := false
+	defer func() {
+		if !revoked {
+			_ = command("session-revoke").Run()
+		}
+	}()
+	server := command("serve-session")
+	stdout, e := server.StdoutPipe()
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = server.Start(); e != nil {
+		t.Fatal(e)
+	}
+	defer func() { server.Process.Signal(os.Interrupt); server.Wait() }()
+	var ready struct {
+		Socket  string
+		Version int
+	}
+	if e = json.NewDecoder(stdout).Decode(&ready); e != nil || ready.Version != 1 {
+		t.Fatal("startup", e)
+	}
+	client, e := New(ready.Socket)
+	if e != nil {
+		t.Fatal(e)
+	}
+	first, e := client.Open(ctx)
+	if e != nil {
+		t.Fatal("native bind", e)
+	}
+	if _, e = client.Open(ctx); e != ErrConflict {
+		t.Fatal("duplicate", e)
+	}
+	second, e := client.Observe(ctx)
+	if e != nil || second != first {
+		t.Fatal("observe", e)
+	}
+	if e = command("session-revoke").Run(); e != nil {
+		t.Fatal("revoke", e)
+	}
+	revoked = true
+	if _, e = client.Observe(ctx); e != ErrDenied {
+		t.Fatal("withdrawal", e)
+	}
+}

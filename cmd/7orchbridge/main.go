@@ -44,6 +44,13 @@ func run(ctx context.Context, args []string) (any, error) {
 	}
 }
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "serve-session" {
+		if err := serveSession(os.Args[2:]); err != nil {
+			json.NewEncoder(os.Stderr).Encode(map[string]any{"version": 1, "error": err.Error()})
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	result, e := run(ctx, os.Args[1:])
 	cancel()

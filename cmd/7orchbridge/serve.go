@@ -1,0 +1,83 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/Y4NN777/7orchbridge/internal/adapters/docker"
+	"github.com/Y4NN777/7orchbridge/internal/store"
+)
+
+func sessionHandler(dispatch func(context.Context, bool) (any, error)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "bridge" || r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.RawPath != "" {
+			w.WriteHeader(400)
+			return
+		}
+		create := r.Method == "POST" && r.URL.Path == "/v1/sessions"
+		if !create && !(r.Method == "GET" && r.URL.Path == "/v1/sessions/current") {
+			w.WriteHeader(404)
+			return
+		}
+		out, e := dispatch(r.Context(), create)
+		switch e {
+		case nil:
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(out)
+		case store.ErrDenied:
+			w.WriteHeader(403)
+		case store.ErrConflict, docker.ErrConflict:
+			w.WriteHeader(409)
+		case docker.ErrUnavailable, docker.ErrUnhealthy:
+			w.WriteHeader(503)
+		default:
+			w.WriteHeader(500)
+		}
+	})
+}
+
+// serveSession exposes only the fixed administrator-selected assignment.
+// A private socket directory is the local OS access boundary.
+func serveSession(args []string) error {
+	if len(args) != 7 {
+		return docker.ErrInvalid
+	}
+	dir, e := os.MkdirTemp("/tmp", "orchbridge-")
+	if e != nil {
+		return docker.ErrUnavailable
+	}
+	defer os.Remove(dir)
+	socket := filepath.Join(dir, "session.sock")
+	listener, e := net.Listen("unix", socket)
+	if e != nil {
+		return docker.ErrUnavailable
+	}
+	defer listener.Close()
+	if os.Chmod(socket, 0600) != nil {
+		return docker.ErrUnavailable
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	server := &http.Server{ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, Handler: sessionHandler(func(ctx context.Context, create bool) (any, error) {
+		action := "session-check"
+		if create {
+			action = "session-open"
+		}
+		return run(ctx, append([]string{action}, args...))
+	})}
+	go func() { <-ctx.Done(); server.Close() }()
+	if json.NewEncoder(os.Stdout).Encode(map[string]any{"version": 1, "socket": socket}) != nil {
+		return docker.ErrUnavailable
+	}
+	if e = server.Serve(listener); e != http.ErrServerClosed {
+		return docker.ErrUnavailable
+	}
+	return nil
+}
