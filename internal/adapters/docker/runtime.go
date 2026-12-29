@@ -149,17 +149,8 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 		return state, e
 	}
 	if action == "start" {
-		req, err := http.NewRequestWithContext(ctx, "GET", "http://localhost/v1.44/containers/"+state.Generation+"/archive?path=/a0/usr/plugins/orchbridge", nil)
-		if err != nil {
-			return Status{}, ErrInvalid
-		}
-		res, err := c.Client.Do(req)
-		if err != nil {
-			return Status{}, ErrUnavailable
-		}
-		defer res.Body.Close()
-		if res.StatusCode != 200 || !assets.VerifyPlugin(res.Body) {
-			return Status{}, ErrConflict
+		if err := c.verifyArchive(ctx, state); err != nil {
+			return Status{}, err
 		}
 	}
 	if e = c.call(ctx, "POST", "/containers/"+state.Generation+"/"+action, nil, nil); e != nil {
@@ -167,6 +158,49 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 	}
 	after, e := c.inspect(ctx, id, image, state.Generation)
 	if e != nil || after.Generation != state.Generation || after.Running != (action == "start") {
+		return Status{}, ErrUnknown
+	}
+	return after, nil
+}
+
+func (c Controller) verifyArchive(ctx context.Context, state Status) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", "http://localhost/v1.44/containers/"+state.Generation+"/archive?path=/a0/usr/plugins/orchbridge", nil)
+	if err != nil {
+		return ErrInvalid
+	}
+	res, err := c.Client.Do(req)
+	if err != nil {
+		return ErrUnavailable
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 || !assets.VerifyPlugin(res.Body) {
+		return ErrConflict
+	}
+
+	return nil
+}
+
+// Restart targets the reviewed generation, never a name that can be rebound.
+// A successful Docker restart is not an authenticated readiness observation.
+func (c Controller) Restart(ctx context.Context, id, image, expected string) (Status, error) {
+	if !hash.MatchString(expected) {
+		return Status{}, ErrInvalid
+	}
+	state, err := c.Action(ctx, "inspect", id, image)
+	if err != nil {
+		return Status{}, err
+	}
+	if !state.Running || state.Generation != expected {
+		return Status{}, ErrConflict
+	}
+	if err = c.verifyArchive(ctx, state); err != nil {
+		return Status{}, err
+	}
+	if err = c.call(ctx, "POST", "/containers/"+expected+"/restart", nil, nil); err != nil {
+		return Status{}, err
+	}
+	after, err := c.inspect(ctx, id, image, expected)
+	if err != nil || !after.Running || after.Generation != expected {
 		return Status{}, ErrUnknown
 	}
 	return after, nil

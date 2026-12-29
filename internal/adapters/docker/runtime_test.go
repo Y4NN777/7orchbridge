@@ -41,7 +41,7 @@ func TestOwnedInstance(t *testing.T) {
 		}
 		if r.Method == "POST" {
 			writes++
-			if r.URL.Path != "/v1.44/containers/"+generation+"/start" {
+			if r.URL.Path != "/v1.44/containers/"+generation+"/start" && r.URL.Path != "/v1.44/containers/"+generation+"/restart" {
 				t.Error("unexpected mutation", r.URL.Path)
 			}
 			running = true
@@ -73,6 +73,19 @@ func TestOwnedInstance(t *testing.T) {
 			t.Fatal(s, e, writes)
 		}
 	}
+	if _, e := c.Restart(context.Background(), "lab", image, strings.Repeat("c", 64)); e != ErrConflict || writes != 1 {
+		t.Fatal("stale generation", e, writes)
+	}
+	intact = false
+	if _, e := c.Restart(context.Background(), "lab", image, generation); e != ErrConflict || writes != 1 {
+		t.Fatal("modified plugin", e, writes)
+	}
+	intact = true
+	s, e := c.Restart(context.Background(), "lab", image, generation)
+	if e != nil || !s.Running || s.Generation != generation || writes != 2 {
+		t.Fatal(s, e, writes)
+	}
+
 }
 
 type redirect struct{ url string }
