@@ -125,6 +125,19 @@ func TestOwnedInstance(t *testing.T) {
 	if probes != 3 {
 		t.Fatal(probes)
 	}
+	session := strings.Repeat("e", 32)
+	binding := strings.Repeat("a", 64)
+	exitCode = 11
+	if e := c.Context(context.Background(), "lab", generation, session, binding, 4102444800, true); e != ErrUnknown {
+		t.Fatal(e)
+	}
+	exitCode = 12
+	if e := c.Context(context.Background(), "lab", generation, session, binding, 4102444800, true); e != nil {
+		t.Fatal(e)
+	}
+	if e := c.Context(context.Background(), "lab", generation, session, binding, 1, false); e != ErrInvalid {
+		t.Fatal(e)
+	}
 	desired := true
 	exitCode = 10
 	if got, e := c.ProjectSetting(context.Background(), "lab", generation, &desired); e != nil || got {

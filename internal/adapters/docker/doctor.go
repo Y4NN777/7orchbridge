@@ -2,7 +2,10 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Y4NN777/7orchbridge/assets"
@@ -89,7 +92,10 @@ func (c Controller) runProbe(ctx context.Context, id, image, generation, action 
 			switch *result.ExitCode {
 			case 2:
 				return Status{}, false, ErrIncompatible
-			case 0, 10, 11:
+			case 0, 10, 11, 12:
+				if (*result.ExitCode == 12) != strings.HasPrefix(action, "{") {
+					return Status{}, false, ErrUnknown
+				}
 				if (*result.ExitCode == 0) != (action == "") {
 					return Status{}, false, ErrUnknown
 				}
@@ -111,4 +117,22 @@ func (c Controller) runProbe(ctx context.Context, id, image, generation, action 
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
+}
+
+// Context dispatches one private bind or only verifies existing state.
+// The in-container probe requires a second read after a successful bind.
+func (c Controller) Context(ctx context.Context, id, generation, session, binding string, expires int64, create bool) error {
+	if !hash.MatchString(generation) || !regexp.MustCompile("^[a-f0-9]{32}$").MatchString(session) || !hash.MatchString(binding) || expires <= time.Now().Unix() {
+		return ErrInvalid
+	}
+	action := "observe"
+	if create {
+		action = "bind"
+	}
+	payload, err := json.Marshal(map[string]any{"protocol": 1, "session": session, "binding": binding, "expires": expires, "action": action})
+	if err != nil {
+		return ErrInvalid
+	}
+	_, _, err = c.runProbe(ctx, id, QualifiedImage, generation, string(payload))
+	return err
 }
