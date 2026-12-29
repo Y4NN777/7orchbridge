@@ -167,3 +167,16 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 		return e
 	})
 }
+
+// LookupSession resolves a reservation by grant even if its original reply
+// was lost. The authenticated subject must still match at observation time.
+func (s *Store) LookupSession(ctx context.Context, a Subject, grant string) (string, int64, bool, error) {
+	var id string
+	var expires int64
+	var bound bool
+	e := s.db.QueryRowContext(ctx, "SELECT s.id,g.expires,s.bound FROM sessions s JOIN grants g ON g.id=s.grant_id WHERE "+liveSubject+" AND g.id=?", append(a.args(), grant)...).Scan(&id, &expires, &bound)
+	if e == sql.ErrNoRows {
+		e = ErrDenied
+	}
+	return id, expires, bound, e
+}
