@@ -2,6 +2,7 @@
 import http.client
 import json
 import subprocess
+import sys
 
 
 def runtime_matches():
@@ -51,9 +52,31 @@ def native_call(version, authenticated):
         conn.close()
 
 
+def project_setting(settings, action):
+    """Return only the persisted bit, never export the native settings."""
+    if action not in ("read", "enable", "disable"):
+        return 2
+    field = "chat_inherit_project"
+    actual = settings.reload_settings().get(field)
+    if type(actual) is not bool:
+        return 2
+    desired = action == "enable"
+    if action != "read" and actual != desired:
+        settings.set_settings_delta({field: desired}, apply=False)
+        actual = settings.reload_settings().get(field)
+        if type(actual) is not bool:
+            return 2
+    return 11 if actual else 10
+
+
 if __name__ == "__main__":
     try:
         passed = runtime_matches() and qualify(native_call)
+        if passed and len(sys.argv) > 1:
+            if len(sys.argv) != 2:
+                raise SystemExit(2)
+            from helpers import settings
+            raise SystemExit(project_setting(settings, sys.argv[1]))
     except Exception:
         raise SystemExit(1)
     raise SystemExit(0 if passed else 2)

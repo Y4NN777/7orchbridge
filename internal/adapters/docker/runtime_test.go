@@ -28,7 +28,7 @@ func TestOwnedInstance(t *testing.T) {
 				Cmd                        []string
 				AttachStdout, AttachStderr bool
 			}
-			if json.NewDecoder(r.Body).Decode(&args) != nil || args.AttachStdout || args.AttachStderr || len(args.Cmd) != 5 || !strings.Contains(args.Cmd[4], "runtime_matches()") {
+			if json.NewDecoder(r.Body).Decode(&args) != nil || args.AttachStdout || args.AttachStderr || (len(args.Cmd) != 5 && len(args.Cmd) != 6) || !strings.Contains(args.Cmd[4], "runtime_matches()") {
 				t.Error("unsafe probe")
 			}
 			probes++
@@ -108,8 +108,24 @@ func TestOwnedInstance(t *testing.T) {
 			t.Fatal(v, e)
 		}
 	}
+	if _, e := c.ProjectSetting(context.Background(), "lab", strings.Repeat("c", 64), nil); e != ErrConflict {
+		t.Fatal(e)
+	}
 	if probes != 3 {
 		t.Fatal(probes)
+	}
+	desired := true
+	exitCode = 10
+	if got, e := c.ProjectSetting(context.Background(), "lab", generation, &desired); e != nil || got {
+		t.Fatal(got, e)
+	}
+	exitCode = 11
+	if got, e := c.ProjectSetting(context.Background(), "lab", generation, nil); e != nil || !got {
+		t.Fatal(got, e)
+	}
+	exitCode = 0
+	if _, e := c.ProjectSetting(context.Background(), "lab", generation, &desired); e != ErrUnknown {
+		t.Fatal(e)
 	}
 	intact = false
 	if _, e := c.Restart(context.Background(), "lab", image, generation); e != ErrConflict || writes != 1 {
