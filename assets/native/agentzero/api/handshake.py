@@ -34,7 +34,7 @@ class Handshake(ApiHandler):
             return self.context_request(input)
         if input != {"protocol": 1} or type(input["protocol"]) is not int:
             return {"error": "incompatible"}
-        return {"protocol": 1, "extension": "0.3.0", "operations": ["browser.capture"]}
+        return {"protocol": 1, "extension": "0.4.0", "operations": ["browser.capture"]}
 
     def context_request(self, payload):
         if (set(payload) != {"protocol", "action", "session", "binding", "expires"}
@@ -95,6 +95,20 @@ class Handshake(ApiHandler):
         except OSError:
             return False
 
+    @staticmethod
+    def cancel_requested(payload):
+        key = (payload["session"] + ":" + payload["operation"]).encode()
+        path = "/tmp/orchbridge-cancel-" + hashlib.sha256(key).hexdigest()
+        try:
+            info = os.lstat(path)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                    or info.st_mode & 0o077 or info.st_nlink != 1):
+                raise ValueError("invalid marker")
+            os.unlink(path)
+            return True
+        except FileNotFoundError:
+            return False
+
     async def capture(self, payload):
         identity = {"session", "binding", "protocol", "expires"}
         denied = {"error": "unauthorized"}
@@ -123,18 +137,27 @@ class Handshake(ApiHandler):
         url = "data:text/html;base64," + base64.b64encode(page.encode()).decode()
         async with asyncio.timeout_at(asyncio.get_running_loop().time()
                                       + payload["deadline"] - time.time()):
+            cancelled = dict(expected, operation=payload["operation"], label=label, cancelled=True)
+            if self.cancel_requested(payload):
+                return cancelled
             runtime = await get_runtime(expected["session"])
             opened = await runtime.call("open", url)
             tab = opened["id"]
             try:
+                if self.cancel_requested(payload):
+                    return cancelled
                 state = await runtime.call("state", tab)
                 if (state.get("context_id") != expected["session"]
                         or state.get("title") != label or state.get("id") != tab):
                     return denied
+                if self.cancel_requested(payload):
+                    return cancelled
                 shot = await runtime.call("screenshot", tab, quality=90)
                 if (shot["browser_id"] != tab or shot["mime"] != "image/jpeg"
                         or shot["state"] != state or len(shot["image"]) > 1400000):
                     return denied
+                if self.cancel_requested(payload):
+                    return cancelled
                 return dict(expected, operation=payload["operation"], label=label,
                             image=shot["image"], mime=shot["mime"])
             finally:

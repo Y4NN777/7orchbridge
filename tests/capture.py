@@ -37,6 +37,15 @@ class CaptureTest(unittest.TestCase):
                 browser.call.side_effect = [{"id": 4}, dict(state, context_id="other"), {}]
                 self.assertIn("error", call(payload))
 
+                with patch.object(handler, "cancel_requested", side_effect=[False, True]):
+                    browser.call.side_effect = [{"id": 4}, {}]
+                    self.assertIs(call(payload)["cancelled"], True)
+                    self.assertEqual(browser.call.call_args.args, ("close_browser", 4))
+                with patch.object(handler, "cancel_requested", side_effect=[False, True]):
+                    browser.call.side_effect = [{"id": 4}, RuntimeError()]
+                    with self.assertRaises(RuntimeError):
+                        call(payload)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,7 @@ def qualify(call):
     status, body = call(1, True)
     return (status == 200 and isinstance(body, dict)
             and type(body.get("protocol")) is int
-            and body == {"protocol": 1, "extension": "0.3.0", "operations": ["browser.capture"]})
+            and body == {"protocol": 1, "extension": "0.4.0", "operations": ["browser.capture"]})
 
 
 def confirm_context(call, payload):
@@ -100,6 +100,9 @@ def capture_bytes(call, payload):
         expected = {k: v for k, v in payload.items() if k not in ("action", "deadline")}
         if status != 200 or not isinstance(receipt, dict):
             raise ValueError("unconfirmed")
+        if (receipt == dict(expected, cancelled=True) and receipt["cancelled"] is True
+                and type(receipt["protocol"]) is int and type(receipt["expires"]) is int):
+            return None
         image = receipt.pop("image", None)
         if receipt != dict(expected, mime="image/jpeg") or type(receipt["protocol"]) is not int:
             raise ValueError("unconfirmed")
@@ -123,6 +126,8 @@ if __name__ == "__main__":
             if capture:
                 payload = json.loads(sys.stdin.buffer.read(4096))
                 image = capture_bytes(native_call, payload)
+                if image is None:
+                    raise SystemExit(42)
                 with os.fdopen(output, "wb") as out:
                     out.write(image)
                 raise SystemExit(0)

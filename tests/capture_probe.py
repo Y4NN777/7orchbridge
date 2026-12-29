@@ -19,6 +19,11 @@ class ProbeTest(unittest.TestCase):
 
         self.assertEqual(capture_bytes(call, payload), b"abc")
         self.assertFalse(os.path.exists(paths[0]))
+        ack = {k: v for k, v in payload.items() if k not in ("action", "deadline")}
+        self.assertIsNone(capture_bytes(lambda *_: (200, dict(ack, cancelled=True)), payload))
+        for wrong in (dict(ack, cancelled=1), dict(ack, cancelled=True, operation="other")):
+            with self.assertRaises(ValueError):
+                capture_bytes(lambda *_: (200, wrong), payload)
         with self.assertRaises(ValueError):
             capture_bytes(lambda *_: (200, {"image": "YWJj"}), payload)
         with self.assertRaises(ValueError):

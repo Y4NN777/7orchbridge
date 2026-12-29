@@ -22,7 +22,7 @@ class Qualification(unittest.TestCase):
                 return 401, None
             if version == 2:
                 return 200, {"error": "incompatible"}
-            return 200, {"protocol": 1, "extension": "0.3.0", "operations": ["browser.capture"]}
+            return 200, {"protocol": 1, "extension": "0.4.0", "operations": ["browser.capture"]}
         self.assertFalse(qualify(call))
 
     def test_pinned_docker_port(self):
@@ -38,7 +38,7 @@ class Qualification(unittest.TestCase):
             http.assert_called_once_with("127.0.0.1", 80, timeout=5)
 
     def test_requires_native_auth_and_matching_protocol(self):
-        good = {"protocol": 1, "extension": "0.3.0", "operations": ["browser.capture"]}
+        good = {"protocol": 1, "extension": "0.4.0", "operations": ["browser.capture"]}
 
         def check(unauth, invalid, valid):
             def call(version, authenticated):
@@ -51,7 +51,7 @@ class Qualification(unittest.TestCase):
         self.assertTrue(check(401, refused, (200, good)))
         self.assertFalse(check(200, refused, (200, good)))
         self.assertFalse(check(401, (200, good), (200, good)))
-        for bad in (dict(good, extension="0.4.0"), dict(good, protocol=True),
+        for bad in (dict(good, extension="0.5.0"), dict(good, protocol=True),
                     dict(good, operations=["unreviewed"]), {"error": "unauthorized"}):
             self.assertFalse(check(401, refused, (200, bad)))
         self.assertFalse(check(401, refused, (401, good)))
