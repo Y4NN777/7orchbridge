@@ -81,3 +81,62 @@ func TestCapture(t *testing.T) {
 		t.Fatal("altered artifact")
 	}
 }
+
+type disconnectedBrowser struct {
+	disconnect context.CancelFunc
+	signal     chan string
+}
+
+func (b *disconnectedBrowser) Signal(_ context.Context, _, _, session, op string) error {
+	b.signal <- session + "/" + op
+	return nil
+}
+func (b *disconnectedBrowser) Capture(ctx context.Context, _, _ string, in domain.Capture) ([]byte, error) {
+	b.disconnect()
+	select {
+	case key := <-b.signal:
+		if key == in.Session+"/"+in.Operation {
+			return nil, domain.ErrCancelled
+		}
+	case <-ctx.Done():
+	case <-time.After(2 * time.Second):
+	}
+	return nil, ErrUnknown
+}
+
+func TestDisconnectAfterIntent(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(filepath.Join(root, "db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a := store.Subject{Agent: "agent", Assignment: "a", Mission: "m", Revision: 1, Instance: "lab", Generation: strings.Repeat("a", 64)}
+	if err = db.Issue(ctx, store.Grant{ID: "g", Subject: a, Expires: time.Now().Add(time.Hour), Calls: []store.Scope{CaptureScope("Stop")}}); err != nil {
+		t.Fatal(err)
+	}
+	session, err := db.ReserveSession(ctx, a, "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.ConfirmSession(ctx, a, session); err != nil {
+		t.Fatal(err)
+	}
+	live, cancel := context.WithCancel(ctx)
+	defer cancel()
+	host := &disconnectedBrowser{cancel, make(chan string, 1)}
+	_, err = Capture(live, db, host, root, a, "g", "operation", "Stop", time.Now().Unix()+45)
+	if err == nil {
+		t.Fatal("disclosed after disconnect")
+	}
+	status, err := db.Control(ctx, a, "g", "operation", store.Observe)
+	if err != nil || status.State != "cancelled" {
+		t.Fatal(status.State, err)
+	}
+}
+
+func (*browserFixture) Signal(context.Context, string, string, string, string) error { return nil }

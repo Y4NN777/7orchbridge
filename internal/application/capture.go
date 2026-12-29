@@ -20,7 +20,39 @@ import (
 
 type Browser interface {
 	Capture(context.Context, string, string, domain.Capture) ([]byte, error)
+	Signal(context.Context, string, string, string, string) error
 }
+
+// A disconnected caller can no longer receive a result. Keep only the
+// already admitted native exchange alive long enough to collect evidence.
+func dispatchCapture(ctx context.Context, db *store.Store, host Browser, a store.Subject, grant string, request domain.Capture) ([]byte, error) {
+	if ctx.Err() != nil {
+		return nil, ErrUnknown
+	}
+	deadline := time.Unix(request.Deadline, 0)
+	if parent, ok := ctx.Deadline(); ok && parent.Before(deadline) {
+		deadline = parent
+	}
+	native, release := context.WithDeadline(context.WithoutCancel(ctx), deadline)
+	defer release()
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		signal, cancel := context.WithTimeout(native, 8*time.Second)
+		defer cancel()
+		op, e := db.Control(signal, a, grant, request.Operation, store.RequestCancel)
+		if e != nil || op.State != "cancel_requested" || op.Session != request.Session {
+			return
+		}
+		_ = host.Signal(signal, a.Instance, a.Generation, op.Session, op.ID)
+	})
+	data, err := host.Capture(native, a.Instance, a.Generation, request)
+	if !stop() {
+		<-done
+	}
+	return data, err
+}
+
 type Receipt struct {
 	Version  int    `json:"version"`
 	ID       string `json:"operation"`
@@ -131,7 +163,7 @@ func Capture(ctx context.Context, db *store.Store, host Browser, root string, a 
 	}
 	if fresh {
 		request := domain.Capture{Protocol: 1, Session: id, Binding: binding(a, grant, id, expires), Expires: expires, Action: in.Scope.Capability, Operation: op, Deadline: deadline, Label: label}
-		data, err := host.Capture(ctx, a.Instance, a.Generation, request)
+		data, err := dispatchCapture(ctx, db, host, a, grant, request)
 		record.State = "unknown"
 		if err == domain.ErrCancelled {
 			record.State = "cancelled"

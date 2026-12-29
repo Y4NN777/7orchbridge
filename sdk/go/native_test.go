@@ -28,7 +28,7 @@ func TestNativeSession(t *testing.T) {
 	label := scope[2]
 	input := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(fmt.Sprintf(`{"label":"%s"}`, label))))
 	issue := []string{fmt.Sprint(time.Now().Unix() + 300)}
-	for _, name := range []string{label, label + "-stop", label + "-lost"} {
+	for _, name := range []string{label, label + "-stop", label + "-lost", label + "-disconnect"} {
 		digest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(fmt.Sprintf(`{"label":"%s"}`, name))))
 		issue = append(issue, "B", "browser.capture", digest)
 	}
@@ -176,6 +176,30 @@ func TestNativeSession(t *testing.T) {
 		}
 	}
 	t.Log("controller killed after intent, unknown preserved without redispatch")
+	disconnected := label + "-disconnect"
+	live, disconnect := context.WithCancel(ctx)
+	defer disconnect()
+	returned := make(chan error, 1)
+	go func() {
+		_, err := client.Capture(live, first, disconnected, disconnected, time.Now().Add(45*time.Second))
+		returned <- err
+	}()
+	waitDispatch(disconnected)
+	disconnect()
+	if err := <-returned; err == nil {
+		t.Fatal("result after disconnect")
+	}
+	for range 180 {
+		state, err = resumed.Status(ctx, first.ID, disconnected)
+		if err != nil || state.State == "cancelled" {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if err != nil || state.State != "cancelled" {
+		t.Fatal("disconnect", state.State, err)
+	}
+	t.Log("disconnected caller, independent client verified native acknowledgement")
 	if e = command("session-revoke").Run(); e != nil {
 		t.Fatal("revoke", e)
 	}
