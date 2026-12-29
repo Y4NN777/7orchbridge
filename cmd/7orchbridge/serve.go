@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"syscall"
 	"time"
@@ -85,8 +86,32 @@ func serveSession(args []string) error {
 	return nil
 }
 
+var operationRoute = regexp.MustCompile("^/v1/operations/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127})(/cancel)?$")
+
 func operationHandler(scope []string, sessions http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if m := operationRoute.FindStringSubmatch(r.URL.Path); m != nil {
+			method, verb := "GET", "session-status"
+			if m[2] != "" {
+				method, verb = "POST", "session-cancel"
+			}
+			if r.Method != method || r.Host != "bridge" || r.URL.RawQuery != "" || r.URL.RawPath != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 || len(r.Header.Values("X-Bridge-Session")) != 1 {
+				w.WriteHeader(400)
+				return
+			}
+			args := append([]string{verb}, scope...)
+			result, e := run(r.Context(), append(args, r.Header.Get("X-Bridge-Session"), m[1]))
+			switch e {
+			case nil:
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(result)
+			case store.ErrDenied:
+				w.WriteHeader(403)
+			default:
+				w.WriteHeader(503)
+			}
+			return
+		}
 		if r.URL.Path == "/v1/events" {
 			q := r.URL.Query()
 			if r.Method != "GET" || r.Host != "bridge" || r.ContentLength != 0 || r.URL.RawPath != "" || len(q) != 2 || q.Encode() != r.URL.RawQuery || len(q["after"]) != 1 || len(q["limit"]) != 1 {

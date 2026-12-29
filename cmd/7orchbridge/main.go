@@ -20,6 +20,9 @@ func run(ctx context.Context, args []string) (any, error) {
 	}
 	dir := filepath.Join(home, ".local", "state", "7orchbridge")
 	action, id := args[0], args[1]
+	if action == "session-status" || action == "session-cancel" {
+		return controlCommand(ctx, dir, id, args[2:], action == "session-cancel")
+	}
 	if action == "session-events" {
 		return eventCommand(ctx, filepath.Join(dir, "bridge.db"), id, args[2:])
 	}

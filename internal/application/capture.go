@@ -133,7 +133,9 @@ func Capture(ctx context.Context, db *store.Store, host Browser, root string, a 
 		request := domain.Capture{Protocol: 1, Session: id, Binding: binding(a, grant, id, expires), Expires: expires, Action: in.Scope.Capability, Operation: op, Deadline: deadline, Label: label}
 		data, err := host.Capture(ctx, a.Instance, a.Generation, request)
 		record.State = "unknown"
-		if err == nil && time.Now().Unix() < deadline {
+		if err == domain.ErrCancelled {
+			record.State = "cancelled"
+		} else if err == nil && time.Now().Unix() < deadline {
 			record.State = "failed"
 			if validPage(data, label) {
 				record.Result, err = persist(root, data)

@@ -27,7 +27,12 @@ func TestNativeSession(t *testing.T) {
 	}
 	label := scope[2]
 	input := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(fmt.Sprintf(`{"label":"%s"}`, label))))
-	if e := command("session-issue", fmt.Sprint(time.Now().Unix()+300), "B", "browser.capture", input).Run(); e != nil {
+	issue := []string{fmt.Sprint(time.Now().Unix() + 300)}
+	for _, name := range []string{label, label + "-stop", label + "-lost"} {
+		digest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(fmt.Sprintf(`{"label":"%s"}`, name))))
+		issue = append(issue, "B", "browser.capture", digest)
+	}
+	if e := command("session-issue", issue...).Run(); e != nil {
 		t.Fatal("issue", e)
 	}
 	revoked := false
@@ -99,6 +104,78 @@ func TestNativeSession(t *testing.T) {
 	if _, e = resumed.Events(ctx, first.ID, end.Cursor+1, 1); e != ErrConflict {
 		t.Fatal("foreign cursor", e)
 	}
+	waitDispatch := func(name string) {
+		t.Helper()
+		for range 100 {
+			status, err := resumed.Status(ctx, first.ID, name)
+			if err == nil && status.State == "dispatching" {
+				return
+			}
+			if err != ErrDenied {
+				t.Fatal("dispatch", status.State, err)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("dispatch timeout")
+	}
+	stop := label + "-stop"
+	done := make(chan string, 1)
+	go func() {
+		r, err := client.Capture(ctx, first, stop, stop, time.Now().Add(45*time.Second))
+		if err != nil {
+			done <- err.Error()
+			return
+		}
+		done <- r.State
+	}()
+	waitDispatch(stop)
+	if _, err := resumed.Cancel(ctx, wrong.ID, stop); err != ErrDenied {
+		t.Fatal("foreign cancel", err)
+	}
+	state, err := resumed.Cancel(ctx, first.ID, stop)
+	if err != nil || state.State != "cancel_requested" && state.State != "cancelled" {
+		t.Fatal("request", state.State, err)
+	}
+	if got := <-done; got != "cancelled" {
+		t.Fatal("ack", got)
+	}
+	state, err = resumed.Cancel(ctx, first.ID, stop)
+	if err != nil || state.State != "cancelled" {
+		t.Fatal("cancel replay", state.State, err)
+	}
+	t.Log("native cancellation acknowledged and duplicate stable")
+	lost := label + "-lost"
+	until := time.Now().Add(45 * time.Second)
+	child := command("session-capture", lost, lost, fmt.Sprint(until.Unix()))
+	if err = child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer child.Process.Kill()
+	waitDispatch(lost)
+	if err = child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if child.Wait() == nil {
+		t.Fatal("expected interruption")
+	}
+	state, err = resumed.Status(ctx, first.ID, lost)
+	if err != nil || state.State != "unknown" {
+		t.Fatal("recovery", state.State, err)
+	}
+	replay, err := client.Capture(ctx, first, lost, lost, until)
+	if err != nil || replay.State != "unknown" {
+		t.Fatal("replay", replay.State, err)
+	}
+	page, err := resumed.Events(ctx, first.ID, end.Cursor, 10)
+	if err != nil || len(page.Events) != 5 {
+		t.Fatal("events", page, err)
+	}
+	for i, want := range []string{"dispatching", "cancel_requested", "cancelled", "dispatching", "unknown"} {
+		if page.Events[i].State != want {
+			t.Fatal(page)
+		}
+	}
+	t.Log("controller killed after intent, unknown preserved without redispatch")
 	if e = command("session-revoke").Run(); e != nil {
 		t.Fatal("revoke", e)
 	}
