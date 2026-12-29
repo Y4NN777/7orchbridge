@@ -94,3 +94,28 @@ and the image pinned in `assets/configs/release.json` returned
 `{"global_text_routes_match":false,"version":1}`. No model request
 was made. The matching case was exercised with local fixtures only.
 Codex assisted implementation, tests and documentation.
+
+## Mixed session exclusion · FR11
+
+With the store at `5cd046a`, `TestOperationJournal` admitted a delegation
+over a capture after reopening SQLite. `TestCancellation` admitted it
+while cancellation was still pending. A separate replay of
+`TestMixedSessionRace` on that revision returned two fresh intents from
+independent connections to the same database.
+
+At `78b760a`, the immediate SQLite transaction checks the session after
+handling exact replays. One intent holds the session across modes until
+a terminal disposition. An unknown effect keeps the session unavailable.
+The losing intent consumes no scope and can proceed after confirmed
+completion or cancellation. This guard covers a single bound session.
+Sharing native resources between different sessions remains unsupported.
+
+The staged fix passed `make check build` and the dedicated offline
+route diagnostic returned false. The concurrency regression uses two
+store handles and a start barrier. Reproduce with the following command.
+
+```bash
+go test -race -count=10 ./internal/store -run 'TestMixedSessionRace|TestOperationJournal|TestCancellation'
+```
+
+These tests need no model. Codex assisted development and verification.

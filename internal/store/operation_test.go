@@ -176,3 +176,62 @@ func TestCancellation(t *testing.T) {
 		t.Fatal("confirmed cancellation retained session", fresh, err)
 	}
 }
+
+func TestMixedSessionRace(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "mixed.db")
+	var peers [2]*Store
+	for i := range peers {
+		db, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		peers[i] = db
+	}
+	a := Subject{Agent: "codex", Assignment: "review", Mission: "m", Revision: 3, Instance: "lab", Generation: strings.Repeat("a", 64)}
+	calls := []Scope{
+		{Mode: "A", Capability: "agent.delegate", Digest: "sha256:" + strings.Repeat("b", 64)},
+		{Mode: "B", Capability: "browser.capture", Digest: "sha256:" + strings.Repeat("c", 64)},
+	}
+	g := Grant{ID: "mixed", Subject: a, Expires: time.Now().Add(time.Hour), Calls: calls}
+	if err := peers[0].Issue(ctx, g); err != nil {
+		t.Fatal(err)
+	}
+	id, err := peers[0].ReserveSession(ctx, a, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = peers[0].ConfirmSession(ctx, a, id); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		intent Intent
+		fresh  bool
+		err    error
+	}
+	start := make(chan struct{})
+	results := make(chan result, 2)
+	for i, db := range peers {
+		go func() {
+			in := Intent{ID: calls[i].Mode, Session: id, Scope: calls[i], Deadline: time.Now().Unix() + 120}
+			<-start
+			_, fresh, err := db.BeginOperation(ctx, a, in)
+			results <- result{in, fresh, err}
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if second.fresh {
+		first, second = second, first
+	}
+	if !first.fresh || first.err != nil || second.fresh || second.err != ErrConflict {
+		t.Fatalf("expected exactly one lease holder: %+v %+v", first, second)
+	}
+	if err = peers[0].FinishOperation(ctx, first.intent, "completed", "sha256:"+strings.Repeat("d", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if _, fresh, err := peers[1].BeginOperation(ctx, a, second.intent); err != nil || !fresh {
+		t.Fatal("loser could not acquire released session", fresh, err)
+	}
+}
