@@ -38,7 +38,7 @@ func (s *Store) BeginOperation(ctx context.Context, a Subject, in Intent) (op Op
 			return e
 		}
 		op.ID = in.ID
-		e := tx.QueryRowContext(ctx, "SELECT session,mode,capability,digest,deadline,state,result FROM operations WHERE id=?", in.ID).Scan(&op.Session, &op.Scope.Mode, &op.Scope.Capability, &op.Scope.Digest, &op.Deadline, &op.State, &op.Result)
+		e := tx.QueryRowContext(ctx, "SELECT session,mode,capability,digest,deadline,state,result FROM operation_status WHERE id=?", in.ID).Scan(&op.Session, &op.Scope.Mode, &op.Scope.Capability, &op.Scope.Digest, &op.Deadline, &op.State, &op.Result)
 		if e == nil {
 			if op.Intent != in {
 				return ErrConflict
@@ -76,11 +76,17 @@ func (s *Store) BeginOperation(ctx context.Context, a Subject, in Intent) (op Op
 // FinishOperation records evidence even if the originating grant was withdrawn.
 // Authorization is rechecked separately before disclosing a result.
 func (s *Store) FinishOperation(ctx context.Context, in Intent, state, digest string) error {
-	if !(state == "completed" && inputDigest.MatchString(digest) || (state == "unknown" || state == "failed") && digest == "") {
+	if !(state == "completed" && inputDigest.MatchString(digest) || (state == "cancelled" || state == "unknown" || state == "failed") && digest == "") {
 		return ErrDenied
 	}
 	return s.transaction(ctx, func(tx *sql.Tx) error {
-		r, e := tx.ExecContext(ctx, `UPDATE operations SET state=?,result=? WHERE id=? AND session=? AND mode=? AND capability=? AND digest=? AND deadline=? AND state='dispatching'`, state, digest, in.ID, in.Session, in.Scope.Mode, in.Scope.Capability, in.Scope.Digest, in.Deadline)
+		// Keep the v3 execution disposition separate from the final event.
+		disposition := state
+		if state == "cancelled" {
+			disposition = "failed"
+		}
+		r, e := tx.ExecContext(ctx, `UPDATE operations SET state=?,result=? WHERE id=? AND session=? AND mode=? AND capability=? AND digest=? AND deadline=? AND state='dispatching'
+ AND (?!='cancelled' OR EXISTS (SELECT 1 FROM operation_status WHERE id=? AND state='cancel_requested'))`, disposition, digest, in.ID, in.Session, in.Scope.Mode, in.Scope.Capability, in.Scope.Digest, in.Deadline, state, in.ID)
 		if e != nil {
 			return e
 		}
@@ -90,4 +96,61 @@ func (s *Store) FinishOperation(ctx context.Context, in Intent, state, digest st
 		_, e = tx.ExecContext(ctx, "INSERT INTO operation_events(operation,state) VALUES(?,?)", in.ID, state)
 		return e
 	})
+}
+
+// The last event is authoritative. Keep v3 data and stable sequence numbers.
+const controlSchema = `
+CREATE INDEX operation_history ON operation_events(operation,seq);
+CREATE VIEW operation_status AS SELECT id,session,mode,capability,digest,deadline,
+ (SELECT state FROM operation_events WHERE operation=o.id ORDER BY seq DESC LIMIT 1) AS state,result
+ FROM operations o;
+PRAGMA user_version=4;`
+
+type ControlAction int
+
+const (
+	Observe ControlAction = iota
+	RequestCancel
+	// RecoverOrphan requires the exclusive instance mutation lock.
+	RecoverOrphan
+)
+
+func (s *Store) Control(ctx context.Context, a Subject, grant, id string, action ControlAction) (Operation, error) {
+	var op Operation
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		e := tx.QueryRowContext(ctx, `SELECT o.id,o.session,o.mode,o.capability,o.digest,o.deadline,o.state,o.result
+ FROM operation_status o JOIN sessions s ON o.session=s.id JOIN grants g ON g.id=s.grant_id
+ WHERE `+liveSubject+" AND s.bound=1 AND g.id=? AND o.id=?", append(a.args(), grant, id)...).Scan(&op.ID, &op.Session, &op.Scope.Mode, &op.Scope.Capability, &op.Scope.Digest, &op.Deadline, &op.State, &op.Result)
+		if e == sql.ErrNoRows {
+			return ErrDenied
+		}
+		if e != nil {
+			return e
+		}
+		switch action {
+		case Observe:
+			return nil
+		case RequestCancel:
+			if op.State != "dispatching" {
+				return nil
+			}
+			op.State = "cancel_requested"
+		case RecoverOrphan:
+			if op.State != "dispatching" && op.State != "cancel_requested" {
+				return nil
+			}
+			op.State = "unknown"
+			if _, e = tx.ExecContext(ctx, "UPDATE operations SET state='unknown' WHERE id=?", id); e != nil {
+				return e
+			}
+		default:
+			return ErrDenied
+		}
+		_, e = tx.ExecContext(ctx, "INSERT INTO operation_events(operation,state) VALUES(?,?)", id, op.State)
+		return e
+	})
+	if err != nil {
+		return Operation{}, err
+	}
+	return op, nil
 }

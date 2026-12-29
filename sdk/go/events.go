@@ -63,7 +63,7 @@ func (c *Client) Events(ctx context.Context, session string, after int64, limit 
 			return zero, ErrInvalid
 		}
 		switch event.State {
-		case "dispatching", "unknown", "completed", "failed":
+		case "cancel_requested", "cancelled", "dispatching", "unknown", "completed", "failed":
 		default:
 			return zero, ErrInvalid
 		}

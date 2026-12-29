@@ -88,7 +88,7 @@ func (c *Client) Capture(ctx context.Context, s Session, id, label string, deadl
 		if e != nil || cfg.Width < 512 || cfg.Height < 32 || cfg.Width > 4096 || cfg.Height > 4096 {
 			return zero, ErrInvalid
 		}
-	case "failed", "unknown", "dispatching":
+	case "cancel_requested", "cancelled", "failed", "unknown", "dispatching":
 		if result.Size != 0 || len(result.Data) != 0 || result.Digest != "" || result.MIME != "" {
 			return zero, ErrInvalid
 		}
