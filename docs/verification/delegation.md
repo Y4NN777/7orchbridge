@@ -62,3 +62,35 @@ policy also prevents access to external providers. A configured offline
 model or separately approved environment is needed for FR08 and FR11
 acceptance. Attachments, scoped project/profile overrides, native file
 retrieval and proof of termination for a running model remain open.
+
+## Check the global text routes without sending a message
+
+Build with `make build`. On the owner account, run the following
+against the idle offline instance.
+
+```bash
+image=$(jq -r .image assets/configs/release.json)
+generation=$(bin/7orchbridge inspect qualification "$image" | jq -er 'select(.running) | .generation')
+bin/7orchbridge local-text-routes qualification "$generation"
+```
+
+The generation-bound probe runs after authenticated discovery. It reads
+the global effective preset from the pinned runtime's model configuration
+plugin. It returns only a schema version and `global_text_routes_match`.
+A match requires both chat and utility slots to have provider `openai`,
+a nonempty model name, no extra keyword arguments and an explicit
+`http://127.0.0.1:PORT/v1` base, optionally ending in a slash.
+
+This is a configuration diagnostic. It cannot establish reachability,
+pricing, embedding or vision settings, per-chat overrides or permission
+to delegate. Keep enforcement at the runtime boundary. A false result
+does not identify which provider is in use. A probe error gives no
+classification.
+
+On 29 December 2026, the staged archive for `9385f9e` passed
+`make check build` after the first tests failed on the missing Python
+classifier and Go operation. The dedicated instance with plugin 0.4.0
+and the image pinned in `assets/configs/release.json` returned
+`{"global_text_routes_match":false,"version":1}`. No model request
+was made. The matching case was exercised with local fixtures only.
+Codex assisted implementation, tests and documentation.
