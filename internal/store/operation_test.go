@@ -17,7 +17,8 @@ func TestOperationJournal(t *testing.T) {
 	}
 	a := Subject{Agent: "codex", Assignment: "a1", Mission: "m", Revision: 3, Instance: "lab", Generation: strings.Repeat("a", 64)}
 	call := Scope{Mode: "B", Capability: "browser.capture", Digest: "sha256:" + strings.Repeat("b", 64)}
-	g := Grant{ID: "g", Subject: a, Expires: time.Now().Add(time.Hour), Calls: []Scope{call}}
+	delegate := Scope{Mode: "A", Capability: "agent.delegate", Digest: "sha256:" + strings.Repeat("c", 64)}
+	g := Grant{ID: "g", Subject: a, Expires: time.Now().Add(time.Hour), Calls: []Scope{call, delegate}}
 	if e = db.Issue(ctx, g); e != nil {
 		t.Fatal(e)
 	}
@@ -58,6 +59,10 @@ func TestOperationJournal(t *testing.T) {
 	if _, _, e = db.BeginOperation(ctx, a, wrong); e != ErrConflict {
 		t.Fatal("reused scope", e)
 	}
+	next := Intent{ID: "delegate", Session: id, Scope: delegate, Deadline: req.Deadline}
+	if _, fresh, err := db.BeginOperation(ctx, a, next); err != ErrConflict || fresh {
+		t.Fatal("overlap after restart", fresh, err)
+	}
 	if e = db.FinishOperation(ctx, req, "unknown", ""); e != nil {
 		t.Fatal(e)
 	}
@@ -67,6 +72,9 @@ func TestOperationJournal(t *testing.T) {
 	op, fresh, e = db.BeginOperation(ctx, a, req)
 	if e != nil || fresh || op.State != "unknown" {
 		t.Fatal(op, e)
+	}
+	if _, fresh, err := db.BeginOperation(ctx, a, next); err != ErrConflict || fresh {
+		t.Fatal("unknown outcome released session", fresh, err)
 	}
 	page, e := db.OperationEvents(ctx, a, g.ID, 0, 1)
 	if e != nil || len(page.Events) != 1 || !page.More || page.Events[0].Operation != req.ID || page.Events[0].State != "dispatching" {
@@ -106,7 +114,8 @@ func TestCancellation(t *testing.T) {
 	}
 	a := Subject{Agent: "codex", Assignment: "a1", Mission: "m", Revision: 3, Instance: "lab", Generation: strings.Repeat("a", 64)}
 	call := Scope{Mode: "B", Capability: "browser.capture", Digest: "sha256:" + strings.Repeat("b", 64)}
-	g := Grant{ID: "g", Subject: a, Expires: time.Now().Add(time.Hour), Calls: []Scope{call}}
+	delegate := Scope{Mode: "A", Capability: "agent.delegate", Digest: "sha256:" + strings.Repeat("c", 64)}
+	g := Grant{ID: "g", Subject: a, Expires: time.Now().Add(time.Hour), Calls: []Scope{call, delegate}}
 	if e = db.Issue(ctx, g); e != nil {
 		t.Fatal(e)
 	}
@@ -148,6 +157,10 @@ func TestCancellation(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer db.Close()
+	next := Intent{ID: "delegate", Session: id, Scope: delegate, Deadline: req.Deadline}
+	if _, fresh, err := db.BeginOperation(ctx, a, next); err != ErrConflict || fresh {
+		t.Fatal("pending cancellation released session", fresh, err)
+	}
 	if e = db.FinishOperation(ctx, req, "cancelled", ""); e != nil {
 		t.Fatal(e)
 	}
@@ -158,5 +171,8 @@ func TestCancellation(t *testing.T) {
 	page, e := db.OperationEvents(ctx, a, g.ID, 0, 10)
 	if e != nil || len(page.Events) != 3 || page.Events[1].State != "cancel_requested" || page.Events[2].State != "cancelled" {
 		t.Fatal(page, e)
+	}
+	if _, fresh, err := db.BeginOperation(ctx, a, next); err != nil || !fresh {
+		t.Fatal("confirmed cancellation retained session", fresh, err)
 	}
 }

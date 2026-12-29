@@ -55,6 +55,16 @@ func (s *Store) BeginOperation(ctx context.Context, a Subject, in Intent) (op Op
 		if in.Deadline <= time.Now().Unix() || in.Deadline > expiry {
 			return ErrDenied
 		}
+		// The immediate transaction leases the bound session to one intent
+		// across both modes. A cancel request leaves the disposition dispatching.
+		// Unknown effects quarantine the session even after a process restart.
+		var busy bool
+		if e = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM operations WHERE session=? AND state IN ('dispatching','unknown'))", in.Session).Scan(&busy); e != nil {
+			return e
+		}
+		if busy {
+			return ErrConflict
+		}
 		r, e := tx.ExecContext(ctx, "INSERT INTO operations(id,session,mode,capability,digest,deadline,state) VALUES(?,?,?,?,?,?,'dispatching') ON CONFLICT DO NOTHING", in.ID, in.Session, in.Scope.Mode, in.Scope.Capability, in.Scope.Digest, in.Deadline)
 		if e != nil {
 			return e
