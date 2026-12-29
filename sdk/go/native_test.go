@@ -1,7 +1,9 @@
 package bridge
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,7 +25,9 @@ func TestNativeSession(t *testing.T) {
 		args := append([]string{verb}, scope...)
 		return exec.CommandContext(ctx, "../../bin/7orchbridge", append(args, extra...)...)
 	}
-	if e := command("session-issue", fmt.Sprint(time.Now().Unix()+300), "B", "browser.open", fmt.Sprintf("sha256:%064x", 1)).Run(); e != nil {
+	label := scope[2]
+	input := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(fmt.Sprintf(`{"label":"%s"}`, label))))
+	if e := command("session-issue", fmt.Sprint(time.Now().Unix()+300), "B", "browser.capture", input).Run(); e != nil {
 		t.Fatal("issue", e)
 	}
 	revoked := false
@@ -63,10 +67,27 @@ func TestNativeSession(t *testing.T) {
 	if e != nil || second != first {
 		t.Fatal("observe", e)
 	}
+	deadline := time.Now().Add(45 * time.Second)
+	wrong := first
+	wrong.ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if _, e = client.Capture(ctx, wrong, label, label, deadline); e != ErrDenied {
+		t.Fatal("wrong session", e)
+	}
+	shot, e := client.Capture(ctx, first, label, label, deadline)
+	if e != nil || shot.State != "completed" || len(shot.Data) == 0 || shot.Input != input || shot.Revision != 1 {
+		t.Fatal("capture", shot.State, e)
+	}
+	repeat, e := client.Capture(ctx, first, label, label, deadline)
+	if e != nil || !bytes.Equal(repeat.Data, shot.Data) {
+		t.Fatal("duplicate", e)
+	}
 	if e = command("session-revoke").Run(); e != nil {
 		t.Fatal("revoke", e)
 	}
 	revoked = true
+	if _, e = client.Capture(ctx, first, label, label, deadline); e != ErrDenied {
+		t.Fatal("artifact after withdrawal", e)
+	}
 	if _, e = client.Observe(ctx); e != ErrDenied {
 		t.Fatal("withdrawal", e)
 	}

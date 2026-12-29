@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	bridge "github.com/Y4NN777/7orchbridge/sdk/go"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -65,13 +68,13 @@ func serveSession(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	server := &http.Server{ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, Handler: sessionHandler(func(ctx context.Context, create bool) (any, error) {
+	server := &http.Server{ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, Handler: operationHandler(args, sessionHandler(func(ctx context.Context, create bool) (any, error) {
 		action := "session-check"
 		if create {
 			action = "session-open"
 		}
 		return run(ctx, append([]string{action}, args...))
-	})}
+	}))}
 	go func() { <-ctx.Done(); server.Close() }()
 	if json.NewEncoder(os.Stdout).Encode(map[string]any{"version": 1, "socket": socket}) != nil {
 		return docker.ErrUnavailable
@@ -80,4 +83,37 @@ func serveSession(args []string) error {
 		return docker.ErrUnavailable
 	}
 	return nil
+}
+
+func operationHandler(scope []string, sessions http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/operations" {
+			sessions.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != "POST" || r.Host != "bridge" || r.URL.RawQuery != "" || r.URL.RawPath != "" || r.ContentLength <= 0 || r.ContentLength > 4096 || r.Header.Get("Content-Type") != "application/json" {
+			w.WriteHeader(400)
+			return
+		}
+		var req bridge.CaptureRequest
+		dec := json.NewDecoder(io.LimitReader(r.Body, 4097))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || !req.Valid() {
+			w.WriteHeader(400)
+			return
+		}
+		args := append([]string{"session-capture"}, scope...)
+		result, e := run(r.Context(), append(args, req.Operation, req.Label, strconv.FormatInt(req.Deadline, 10), req.Session))
+		switch e {
+		case nil:
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(result)
+		case store.ErrDenied:
+			w.WriteHeader(403)
+		case store.ErrConflict, docker.ErrConflict:
+			w.WriteHeader(409)
+		default:
+			w.WriteHeader(500)
+		}
+	})
 }

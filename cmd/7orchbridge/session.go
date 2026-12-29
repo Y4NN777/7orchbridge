@@ -78,7 +78,7 @@ func sessionCommand(ctx context.Context, path string, host sessionHost, verb, id
 }
 
 func captureCommand(ctx context.Context, dir string, host application.Browser, id string, args []string) (any, error) {
-	if len(args) != 9 {
+	if len(args) != 9 && len(args) != 10 {
 		return nil, docker.ErrInvalid
 	}
 	rev, e := strconv.ParseInt(args[5], 10, 64)
@@ -101,9 +101,25 @@ func captureCommand(ctx context.Context, dir string, host application.Browser, i
 			return nil, docker.ErrUnavailable
 		}
 	}
+	if len(args) == 10 {
+		session, _, bound, err := db.LookupSession(ctx, a, args[1])
+		if err != nil || !bound || args[9] != session {
+			return nil, store.ErrDenied
+		}
+	}
 	receipt, e := application.Capture(ctx, db, host, root, a, args[1], args[6], args[7], deadline)
 	switch e {
 	case nil:
+		if len(args) == 10 {
+			data, err := application.DeliverCapture(root, receipt)
+			if err != nil {
+				return nil, err
+			}
+			return struct {
+				application.Receipt
+				Data []byte `json:"data,omitempty"`
+			}{receipt, data}, nil
+		}
 		return receipt, nil
 	case store.ErrConflict, store.ErrDenied:
 		return nil, e

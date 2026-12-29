@@ -166,3 +166,15 @@ func Capture(ctx context.Context, db *store.Store, host Browser, root string, a 
 	}
 	return r, nil
 }
+
+// DeliverCapture rechecks a private artifact before returning it to the scoped service.
+func DeliverCapture(root string, r Receipt) ([]byte, error) {
+	if r.State != "completed" {
+		return nil, nil
+	}
+	data, e := load(root, r.Digest)
+	if e != nil || len(data) != r.Size {
+		return nil, ErrUnknown
+	}
+	return data, nil
+}
