@@ -8,7 +8,9 @@ check:
 	bash -n tests/qualification.sh
 	bash -n tests/restart.sh
 	bash -n tests/configuration.sh
+	bash -n tests/session.sh
 	bash -n scripts/notices.sh
+	bash -n scripts/cache-tokenizer.sh
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test -race -count=1 ./...
