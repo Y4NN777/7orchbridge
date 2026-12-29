@@ -1,1 +1,1 @@
-{"platform":"linux/amd64","image":"agent0ai/agent-zero@sha256:28a9a19e3168d44d53c78fb1a6c7cf086c9e7d6d621d906660d5ec1170d065c1","runtime":"2b0b3a416d80638379dc575798a4174ab4d3e1d9","extension":"0.1.0","protocol":1,"operations":[],"network":"none"}
+{"platform":"linux/amd64","image":"agent0ai/agent-zero@sha256:28a9a19e3168d44d53c78fb1a6c7cf086c9e7d6d621d906660d5ec1170d065c1","runtime":"2b0b3a416d80638379dc575798a4174ab4d3e1d9","extension":"0.2.0","protocol":1,"operations":[],"network":"none"}

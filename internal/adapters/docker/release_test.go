@@ -19,7 +19,7 @@ func TestPackagePairing(t *testing.T) {
 		Protocol                                     int
 		Operations                                   []string
 	}
-	if json.Unmarshal(raw, &m) != nil || m.Image != QualifiedImage || m.Platform != "linux/amd64" || m.Network != "none" || m.Protocol != 1 || m.Extension != "0.1.0" || m.Operations == nil || len(m.Operations) != 0 || len(m.Runtime) != 40 || !strings.Contains(assets.Probe(), m.Runtime) {
+	if json.Unmarshal(raw, &m) != nil || m.Image != QualifiedImage || m.Platform != "linux/amd64" || m.Network != "none" || m.Protocol != 1 || m.Extension != "0.2.0" || m.Operations == nil || len(m.Operations) != 0 || len(m.Runtime) != 40 || !strings.Contains(assets.Probe(), m.Runtime) {
 		t.Fatal("release and runtime mismatch")
 	}
 }
