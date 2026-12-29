@@ -1,8 +1,12 @@
 package docker
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/Y4NN777/7orchbridge/assets"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,9 +16,29 @@ import (
 func TestOwnedInstance(t *testing.T) {
 	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
 	generation := strings.Repeat("b", 64)
-	running, owned := false, false
+	running, owned, intact := false, false, false
 	writes := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/archive") {
+			if intact {
+				data, _ := assets.Bundle()
+				r := tar.NewReader(bytes.NewReader(data))
+				tw := tar.NewWriter(w)
+				for {
+					h, e := r.Next()
+					if e != nil {
+						break
+					}
+					h.Name = strings.TrimPrefix(h.Name, "plugins/")
+					tw.WriteHeader(h)
+					io.Copy(tw, r)
+				}
+				tw.Close()
+			} else {
+				w.Write([]byte("truncated"))
+			}
+			return
+		}
 		if r.Method == "POST" {
 			writes++
 			if r.URL.Path != "/v1.44/containers/"+generation+"/start" {
@@ -39,6 +63,10 @@ func TestOwnedInstance(t *testing.T) {
 		t.Fatal("floating tag")
 	}
 	owned = true
+	if _, e := c.Action(context.Background(), "start", "lab", image); e != ErrConflict || writes != 0 {
+		t.Fatal("incomplete plugin allowed", e)
+	}
+	intact = true
 	for i := 0; i < 2; i++ {
 		s, e := c.Action(context.Background(), "start", "lab", image)
 		if e != nil || !s.Running || writes != 1 {

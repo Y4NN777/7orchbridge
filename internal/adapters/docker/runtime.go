@@ -148,6 +148,20 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 	if e != nil || action == "inspect" || state.Running == (action == "start") {
 		return state, e
 	}
+	if action == "start" {
+		req, err := http.NewRequestWithContext(ctx, "GET", "http://localhost/v1.44/containers/"+state.Generation+"/archive?path=/a0/usr/plugins/orchbridge", nil)
+		if err != nil {
+			return Status{}, ErrInvalid
+		}
+		res, err := c.Client.Do(req)
+		if err != nil {
+			return Status{}, ErrUnavailable
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 || !assets.VerifyPlugin(res.Body) {
+			return Status{}, ErrConflict
+		}
+	}
 	if e = c.call(ctx, "POST", "/containers/"+state.Generation+"/"+action, nil, nil); e != nil {
 		return Status{}, e
 	}
