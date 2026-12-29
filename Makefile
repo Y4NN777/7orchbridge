@@ -1,5 +1,6 @@
 .PHONY: check build
 check:
+	python3 -B tests/handshake.py
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test -race -count=1 ./...
