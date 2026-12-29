@@ -5,6 +5,7 @@ check:
 	PYTHONPATH=assets python3 -B tests/settings_test.py
 	bash -n tests/qualification.sh
 	bash -n tests/restart.sh
+	bash -n tests/configuration.sh
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test -race -count=1 ./...
