@@ -6,6 +6,7 @@ check:
 	bash -n tests/qualification.sh
 	bash -n tests/restart.sh
 	bash -n tests/configuration.sh
+	bash -n scripts/notices.sh
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test -race -count=1 ./...
@@ -19,6 +20,7 @@ integration: build
 package:
 	mkdir -p bin/linux-amd64
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o bin/linux-amd64/7orchbridge ./cmd/7orchbridge
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 scripts/notices.sh >bin/linux-amd64/THIRD_PARTY_NOTICES
 	cp assets/configs/release.json assets/schemas/discovery-v1.json README.md NOTICE bin/linux-amd64/
-	cd bin/linux-amd64 && sha256sum 7orchbridge release.json discovery-v1.json README.md NOTICE > SHA256SUMS && sha256sum -c SHA256SUMS
-	tar -czf bin/7orchbridge-linux-amd64.tar.gz -C bin/linux-amd64 7orchbridge release.json discovery-v1.json README.md NOTICE SHA256SUMS
+	cd bin/linux-amd64 && sha256sum 7orchbridge release.json discovery-v1.json README.md NOTICE THIRD_PARTY_NOTICES > SHA256SUMS && sha256sum -c SHA256SUMS
+	tar -czf bin/7orchbridge-linux-amd64.tar.gz -C bin/linux-amd64 7orchbridge release.json discovery-v1.json README.md NOTICE THIRD_PARTY_NOTICES SHA256SUMS
