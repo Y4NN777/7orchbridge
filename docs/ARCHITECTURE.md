@@ -15,7 +15,7 @@ A modular Go application with ports and adapters manages Agent Zero. A thin Pyth
 | Reconciler | Go, context, bounded goroutines | Desired/actual state comparison, serialized changes, cancellation. |
 | Configuration | Go YAML, native Python settings adapters | Validated revision, native read/apply/readback, secret references. |
 | Native bridge | Python, asyncio, Agent Zero plugin mechanism | Typed native operations, native session binding, compatibility handshake. |
-| Delegation adapter | Go HTTP client | Agent Zero external API and context mapping. |
+| Delegation adapter | Go SDK and in-container HTTP probe | Agent Zero external API and context mapping. The native API key stays inside the network-isolated runtime. |
 | Capability gateway | Go HTTP/JSON, Python allowlisted handlers | Direct invocation, grants, resource leases and limits. |
 | State | SQLite, pure-Go modernc driver | Durable intent, sessions, operations, instance state and journal. |
 | Artifacts | Filesystem, SHA-256 | Bounded streaming, content-addressed storage and manifests. |
@@ -58,7 +58,7 @@ Create packages only when consumed by an implemented slice. Domain code does not
 
 Agent Zero distributes a Docker image and loads local plugins from `/a0/usr/plugins/<plugin_name>/`. Install the bridge extension under an upstream-compatible identifier such as `orchbridge` (product name remains 7orchbridge). Use the upstream plugin loading mechanism, without changing core files. Package and pin the plugin with the image digest. The actual plugin endpoint registration and authentication are tested against the pinned distribution before declaring support.
 
-Mode A uses `POST /api_message` with `X-API-KEY`, scoped project/profile, message, attachments and context mapping. Retrieve logs/files through the documented external endpoints. `api_terminate_chat` removes chat context; it is not proof of process cancellation. Use verified native termination or report unknown. The upstream MCP server exposes conversation delegation, not all direct tools.
+The pinned UI mounts the upstream `api_message` handler at `POST /api/api_message`. Mode A uses that endpoint with `X-API-KEY`, scoped project/profile, message, attachments and context mapping. Retrieve logs/files through the documented external endpoints. `api_terminate_chat` removes chat context; it is not proof of process cancellation. Use verified native termination or report unknown. The upstream MCP server exposes conversation delegation, not all direct tools.
 
 Mode B uses an explicit operation registry in the native plugin. Browser integration calls the original browser runtime (`get_runtime`, `runtime.call`); settings use native settings methods (`get_settings`, `set_settings_delta`); desktop uses the native desktop manager; terminal uses native shell/session helpers. Files, documents, skills, memory and plugins use their respective native owners. Expose typed operations only after conformance; never forward arbitrary method names or import paths. Preserve native async lifecycle and context ownership. No auxiliary model call for deterministic operations; use a disabled model transport test to demonstrate it.
 

@@ -107,6 +107,10 @@ If the Docker create request times out, wait for the Engine to finish and inspec
 
 The 0.4.0 extension advertises browser.capture on protocol 1. The unit tests use a simulated Docker API and a stub native base class. They cover ownership, generation changes, partial installation and protocol rejection. A running container alone gives no evidence of authenticated discovery, runtime compatibility or successful work. Empty native sessions are supported. Model delegation and arbitrary site navigation remain outside the qualified scope. See the [integration sequence](docs/ARCHITECTURE.md).
 
+## Auxiliary agent delegation
+
+[Mode A](docs/verification/delegation.md) accepts a scoped text request only after explicit administrator opt-in. Authentication has been checked against the pinned runtime. A model-backed response still requires qualification.
+
 ## Operation control
 
 Use the [private session SDK](sdk/go/control.go) to read a deadline or
