@@ -36,12 +36,7 @@ func Session(ctx context.Context, db *store.Store, host NativeContext, a store.S
 	if e != nil {
 		return zero, e
 	}
-	data, e := json.Marshal([]any{"orchbridge.context.v1", a, grant, id, expires})
-	if e != nil {
-		return zero, e
-	}
-	digest := sha256.Sum256(data)
-	if e = host.Context(ctx, a.Instance, a.Generation, id, hex.EncodeToString(digest[:]), expires, create); e != nil {
+	if e = host.Context(ctx, a.Instance, a.Generation, id, binding(a, grant, id, expires), expires, create); e != nil {
 		return zero, ErrUnknown
 	}
 	if !bound {
@@ -57,4 +52,10 @@ func Session(ctx context.Context, db *store.Store, host NativeContext, a store.S
 		return zero, ErrUnknown
 	}
 	return SessionResult{1, id, true, expires}, nil
+}
+
+func binding(a store.Subject, grant, id string, expires int64) string {
+	raw, _ := json.Marshal([]any{"orchbridge.context.v1", a, grant, id, expires})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
