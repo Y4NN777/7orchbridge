@@ -52,6 +52,8 @@ func controlCommand(ctx context.Context, dir, id string, args []string, cancel b
 		action = store.RecoverOrphan
 	} else if e != docker.ErrConflict {
 		return nil, e
+	} else if cancel && snapshot.Scope.Mode == "A" {
+		return nil, store.ErrDenied
 	} else if cancel {
 		action = store.RequestCancel
 	}

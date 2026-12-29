@@ -1,4 +1,4 @@
-"""Run only inside the managed runtime. Only a scoped capture may emit bytes."""
+"""Run only inside the managed runtime. Only a scoped operation may emit bytes."""
 import base64
 import os
 import secrets
@@ -6,6 +6,7 @@ import http.client
 import json
 import subprocess
 import sys
+import time
 
 
 def runtime_matches():
@@ -42,6 +43,14 @@ def confirm_context(call, payload):
 
 
 def native_call(version, authenticated):
+    return _post(version, authenticated, False)
+
+
+def message_call(payload, authenticated):
+    return _post(payload, authenticated, True)
+
+
+def _post(version, authenticated, delegation):
     from helpers.settings import get_settings
 
     headers = {"Content-Type": "application/json"}
@@ -54,10 +63,10 @@ def native_call(version, authenticated):
         headers["X-API-KEY"] = key
     # The pinned Docker launcher sets --port=80 on the UI process only.
     capture = isinstance(version, dict) and version.get("action") == "browser.capture"
-    limit = 1450000 if capture else 4096
-    conn = http.client.HTTPConnection("127.0.0.1", 80, timeout=40 if capture else 5)
+    limit = 1450000 if capture else (400000 if delegation else 4096)
+    conn = http.client.HTTPConnection("127.0.0.1", 80, timeout=40 if capture or delegation else 5)
     try:
-        conn.request("POST", "/api/plugins/orchbridge/handshake",
+        conn.request("POST", "/api/api_message" if delegation else "/api/plugins/orchbridge/handshake",
                      body=json.dumps(version if isinstance(version, dict) else {"protocol": version}), headers=headers)
         response = conn.getresponse()
         if response.status != 200:
@@ -85,6 +94,28 @@ def project_setting(settings, action):
         if type(actual) is not bool:
             return 2
     return 11 if actual else 10
+
+
+def delegate_bytes(observe, send, payload):
+    identity = {"protocol", "binding", "session", "expires"}
+    if (set(payload) != identity | {"action", "message", "operation", "deadline"}
+            or payload["action"] != "agent.delegate"
+            or type(payload["deadline"]) is not int or type(payload["expires"]) is not int
+            or not time.time() < payload["deadline"] <= payload["expires"]
+            or not isinstance(payload["message"], str) or not payload["message"].strip()
+            or len(payload["message"].encode()) > 4096 or "\x00" in payload["message"]):
+        raise ValueError("invalid")
+    check = dict({k: payload[k] for k in identity}, action="observe")
+    if not confirm_context(observe, check) or time.time() >= payload["deadline"]:
+        raise ValueError("unbound")
+    status, result = send({"context_id": payload["session"], "message": payload["message"]}, True)
+    if (status != 200 or not isinstance(result, dict) or set(result) != {"context_id", "response"}
+            or result["context_id"] != payload["session"]
+            or not isinstance(result["response"], str) or not result["response"].strip()
+            or len(result["response"].encode()) > 65536 or "\x00" in result["response"]
+            or not confirm_context(observe, check) or time.time() >= payload["deadline"]):
+        raise ValueError("unconfirmed")
+    return result["response"].encode()
 
 
 def capture_bytes(call, payload):
@@ -117,15 +148,17 @@ def capture_bytes(call, payload):
 if __name__ == "__main__":
     try:
         capture = sys.argv[1:] == ["capture"]
-        if capture:
+        delegate = sys.argv[1:] == ["delegate"]
+        if capture or delegate:
             output = os.dup(1)
             with open(os.devnull, "wb") as sink:
                 os.dup2(sink.fileno(), 1)
         passed = runtime_matches() and qualify(native_call)
         if passed and len(sys.argv) > 1:
-            if capture:
-                payload = json.loads(sys.stdin.buffer.read(4096))
-                image = capture_bytes(native_call, payload)
+            if capture or delegate:
+                payload = json.loads(sys.stdin.buffer.read(32768 if delegate else 4096))
+                image = (delegate_bytes(native_call, message_call, payload) if delegate
+                         else capture_bytes(native_call, payload))
                 if image is None:
                     raise SystemExit(42)
                 with os.fdopen(output, "wb") as out:

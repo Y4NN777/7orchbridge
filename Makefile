@@ -4,6 +4,7 @@ check:
 	python3 -B tests/context.py
 	python3 -B tests/capture.py
 	PYTHONPATH=assets python3 -B tests/capture_probe.py
+	PYTHONPATH=assets python3 -B tests/delegate_probe.py
 	PYTHONPATH=assets python3 -B tests/probe_test.py
 	PYTHONPATH=assets python3 -B tests/context_probe.py
 	PYTHONPATH=assets python3 -B tests/settings_test.py
@@ -12,6 +13,7 @@ check:
 	bash -n tests/configuration.sh
 	bash -n tests/session.sh
 	bash -n tests/browser.sh
+	bash -n tests/message-auth.sh
 	bash -n scripts/notices.sh
 	bash -n scripts/cache-tokenizer.sh
 	test -z "$$(gofmt -l .)"

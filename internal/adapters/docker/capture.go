@@ -28,7 +28,18 @@ func (c Controller) Capture(ctx context.Context, id, generation string, in domai
 	if in.Protocol != 1 || in.Action != "browser.capture" || in.Deadline > in.Expires || in.Deadline <= time.Now().Unix() {
 		return nil, ErrInvalid
 	}
-	ctx, cancel := context.WithDeadline(ctx, time.Unix(in.Deadline, 0))
+	return c.exchange(ctx, id, generation, "capture", in.Deadline, in)
+}
+
+func (c Controller) Delegate(ctx context.Context, id, generation string, in domain.Delegation) ([]byte, error) {
+	if in.Protocol != 1 || in.Action != "agent.delegate" || !domain.ValidText(in.Message, 4096) || in.Deadline > in.Expires || in.Deadline <= time.Now().Unix() {
+		return nil, ErrInvalid
+	}
+	return c.exchange(ctx, id, generation, "delegate", in.Deadline, in)
+}
+
+func (c Controller) exchange(ctx context.Context, id, generation, mode string, deadline int64, in any) ([]byte, error) {
+	ctx, cancel := context.WithDeadline(ctx, time.Unix(deadline, 0))
 	defer cancel()
 	s, e := c.Action(ctx, "inspect", id, QualifiedImage)
 	if e != nil {
@@ -41,17 +52,17 @@ func (c Controller) Capture(ctx context.Context, id, generation string, in domai
 		return nil, e
 	}
 	raw, e := json.Marshal(in)
-	if e != nil || len(raw) > 4095 {
+	if e != nil || len(raw) > 32767 || mode == "capture" && len(raw) > 4095 {
 		return nil, ErrInvalid
 	}
-	cmd := exec.CommandContext(ctx, "docker", "--host", "unix:///var/run/docker.sock", "exec", "-i", "-w", "/a0", generation, "/bin/bash", "-c", `source /ins/setup_venv.sh >/dev/null && cd /a0 && exec python -B -c "$1" capture`, "probe", assets.Probe())
+	cmd := exec.CommandContext(ctx, "docker", "--host", "unix:///var/run/docker.sock", "exec", "-i", "-w", "/a0", generation, "/bin/bash", "-c", `source /ins/setup_venv.sh >/dev/null && cd /a0 && exec python -B -c "$1" "$2"`, "probe", assets.Probe(), mode)
 	cmd.Stdin = bytes.NewReader(raw)
 	var out captureBuffer
 	cmd.Stdout = &out
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	exit, ok := err.(*exec.ExitError)
-	stopped := ok && exit.ExitCode() == 42 && out.data.Len() == 0
+	stopped := mode == "capture" && ok && exit.ExitCode() == 42 && out.data.Len() == 0
 	if !stopped && (err != nil || out.data.Len() == 0) {
 		return nil, ErrUnknown
 	}
