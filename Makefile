@@ -3,6 +3,7 @@ check:
 	python3 -B tests/handshake.py
 	python3 -B tests/probe_test.py
 	bash -n tests/qualification.sh
+	bash -n tests/restart.sh
 	test -z "$$(gofmt -l .)"
 	go vet ./...
 	go test -race -count=1 ./...
