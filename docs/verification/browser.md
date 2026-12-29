@@ -70,3 +70,50 @@ relay. The 12,200-byte image had SHA-256
 `5df68451478919759e6701c8306c4d9c9272338720ecbee30a350d27d3596f29`.
 The fixture used a synthetic client identity, no coding-agent process.
 See the orchestrator's `docs/CLI.md` for the paired local build.
+
+## Operation control
+
+The 0.4.0 plugin pairs with 0.3.0 for offline upgrade and rollback. The
+SQLite v4 migration adds an index and a view over the original journal.
+The latest event determines the public state. Read the view
+`operation_status` for diagnostics because the older `operations.state`
+column groups confirmed cancellation with failed execution.
+
+Run `make check build` and then
+`ORCHBRIDGE_TEST_GENERATION="$GENERATION" go test -race -count=1 -v ./sdk/go`
+on the dedicated offline fixture. The test kills only its own disposable
+capture CLI after the dispatch event commits. A crash at this point does
+not prove whether Chromium had already opened the page.
+
+The operator commands take the same seven scope arguments as
+`serve-session`, followed by the session ID and operation ID.
+
+```sh
+bin/7orchbridge session-status "${scope[@]}" "$session" "$operation"
+bin/7orchbridge session-cancel "${scope[@]}" "$session" "$operation"
+```
+
+The SDK exposes `Status(ctx, session, operation)` and
+`Cancel(ctx, session, operation)`. The private socket accepts GET on
+`/v1/operations/{id}` and POST on `/v1/operations/{id}/cancel` with the
+`X-Bridge-Session` header. The server also checks the live grant, subject
+and generation binding. Read `Events` after reconnecting.
+
+- A cancellation request commits once. The controller writes a scoped
+  marker inside the pinned instance. The plugin checks before browser
+  startup and between native calls. A running call can finish first.
+- Only a matching native receipt after cleanup yields `cancelled`.
+  Losing transport or exceeding a deadline cannot establish termination.
+  A late marker can remain in the container temporary directory. Operation
+  IDs cannot be reused.
+- A status lookup after controller loss checks the instance lock before
+  recording `unknown`. A concurrent mutation can defer recovery until the
+  next lookup. No operation is launched by status or cancellation.
+
+On 29 December 2026, revision `c639429` passed the staged archive checks
+and the native SDK test in 43.86 seconds on generation
+`01532eee93a80393ae69c1294479bcd44e04b705c0d9641378c5d822a7427d86`.
+The test checked a completed screenshot, explicit cancellation, duplicate
+cancellation, controller loss and client disconnection. An independent
+client observed native cancellation after disconnection. No language
+model or coding agent was invoked.

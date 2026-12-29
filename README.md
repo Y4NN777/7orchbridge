@@ -105,7 +105,14 @@ If the Docker create request times out, wait for the Engine to finish and inspec
 
 `make package` produces a Linux amd64 archive in `bin/`. The image is separate. The extracted executable includes the plugin and the diagnostic probe. The release manifest identifies the one accepted image. The packaged command does not need a host Python interpreter. See the [local qualification record](docs/verification/I1.md) in the source tree.
 
-The 0.3.0 extension advertises browser.capture on protocol 1. The unit tests use a simulated Docker API and a stub native base class. They cover ownership, generation changes, partial installation and protocol rejection. A running container alone gives no evidence of authenticated discovery, runtime compatibility or successful work. Empty native sessions are supported. Model delegation and arbitrary site navigation remain outside the qualified scope. See the [integration sequence](docs/ARCHITECTURE.md).
+The 0.4.0 extension advertises browser.capture on protocol 1. The unit tests use a simulated Docker API and a stub native base class. They cover ownership, generation changes, partial installation and protocol rejection. A running container alone gives no evidence of authenticated discovery, runtime compatibility or successful work. Empty native sessions are supported. Model delegation and arbitrary site navigation remain outside the qualified scope. See the [integration sequence](docs/ARCHITECTURE.md).
+
+## Operation control
+
+Use the [private session SDK](sdk/go/control.go) to read a deadline or
+request cooperative cancellation. Keep the session socket on the controller.
+The [browser verification record](docs/verification/browser.md#operation-control)
+describes crash recovery, evidence and the limits of native interruption.
 
 ## Documentation
 
