@@ -3,23 +3,46 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/Y4NN777/7orchbridge/internal/adapters/docker"
 	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/Y4NN777/7orchbridge/internal/adapters/docker"
 )
 
+func run(ctx context.Context, args []string) (any, error) {
+	if len(args) < 3 {
+		return nil, docker.ErrInvalid
+	}
+	home, e := os.UserHomeDir()
+	if e != nil || !filepath.IsAbs(home) {
+		return nil, docker.ErrUnavailable
+	}
+	dir := filepath.Join(home, ".local", "state", "7orchbridge")
+	action, id := args[0], args[1]
+	unlock, e := lockInstance(dir, id)
+	if e != nil {
+		return nil, e
+	}
+	defer unlock()
+	host := docker.Local()
+	switch {
+	case action == "project-inheritance":
+		return configure(ctx, filepath.Join(dir, "bridge.db"), host, id, args[2:])
+	case len(args) == 4 && action == "recover-install":
+		return host.Recover(ctx, id, args[2], args[3])
+	case len(args) == 4 && action == "restart":
+		return host.Restart(ctx, id, args[2], args[3])
+	case len(args) == 3:
+		return host.Action(ctx, action, id, args[2])
+	default:
+		return nil, docker.ErrInvalid
+	}
+}
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	var result docker.Status
-	var e error = docker.ErrInvalid
-	if len(os.Args) == 5 && os.Args[1] == "recover-install" {
-		result, e = docker.Local().Recover(ctx, os.Args[2], os.Args[3], os.Args[4])
-	} else if len(os.Args) == 5 && os.Args[1] == "restart" {
-		result, e = docker.Local().Restart(ctx, os.Args[2], os.Args[3], os.Args[4])
-	} else if len(os.Args) == 4 {
-		result, e = docker.Local().Action(ctx, os.Args[1], os.Args[2], os.Args[3])
-	}
+	result, e := run(ctx, os.Args[1:])
+	cancel()
 	if e != nil {
 		json.NewEncoder(os.Stderr).Encode(map[string]any{"version": 1, "error": e.Error()})
 		os.Exit(1)
