@@ -8,6 +8,15 @@ from probe import qualify, native_call
 
 
 class Qualification(unittest.TestCase):
+    def test_rejects_runtime_accepting_invalid_key(self):
+        def call(version, authenticated):
+            if authenticated is False:
+                return 401, None
+            if version == 2:
+                return 200, {"error": "incompatible"}
+            return 200, {"protocol": 1, "extension": "0.1.0", "operations": []}
+        self.assertFalse(qualify(call))
+
     def test_pinned_docker_port(self):
         helpers = ModuleType("helpers")
         helpers.runtime = ModuleType("helpers.runtime")
@@ -25,7 +34,7 @@ class Qualification(unittest.TestCase):
 
         def check(unauth, invalid, valid):
             def call(version, authenticated):
-                if not authenticated:
+                if authenticated is not True:
                     return unauth, None
                 return invalid if version == 2 else valid
             return qualify(call)

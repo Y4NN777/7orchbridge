@@ -7,6 +7,8 @@ def qualify(call):
     status, _ = call(1, False)
     if status != 401:
         return False
+    if call(1, "invalid")[0] != 401:
+        return False
     if call(2, True) != (200, {"error": "incompatible"}):
         return False
     status, body = call(1, True)
@@ -19,7 +21,9 @@ def native_call(version, authenticated):
     from helpers.settings import get_settings
 
     headers = {"Content-Type": "application/json"}
-    if authenticated:
+    if authenticated == "invalid":
+        headers["X-API-KEY"] = "invalid-discovery-fixture"
+    elif authenticated:
         key = get_settings()["mcp_server_token"]
         if not key:
             raise RuntimeError("unconfigured")
