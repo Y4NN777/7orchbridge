@@ -9,15 +9,24 @@ import (
 	"strings"
 )
 
-//go:embed native/agentzero/plugin.yaml native/agentzero/api/handshake.py schemas/discovery-v1.json
+//go:embed native/agentzero/plugin.yaml native/agentzero/api/handshake.py schemas/discovery-v1.json previous
 var files embed.FS
 
 // Bundle builds a deterministic archive relative to the dedicated user volume.
 func Bundle() ([]byte, error) {
+	return PluginBundle(false)
+}
+func pluginRoot(previous bool) string {
+	if previous {
+		return "previous/"
+	}
+	return "native/agentzero/"
+}
+func PluginBundle(previous bool) ([]byte, error) {
 	var b bytes.Buffer
 	w := tar.NewWriter(&b)
 	for _, name := range []string{"plugin.yaml", "api/handshake.py"} {
-		data, err := files.ReadFile("native/agentzero/" + name)
+		data, err := files.ReadFile(pluginRoot(previous) + name)
 		if err != nil {
 			return nil, err
 		}
@@ -38,6 +47,9 @@ func Bundle() ([]byte, error) {
 // VerifyPlugin checks both regular files in a Docker archive of orchbridge/.
 // Additional Python bytecode is allowed after the first startup.
 func VerifyPlugin(input io.Reader) bool {
+	return VerifyRelease(input, false)
+}
+func VerifyRelease(input io.Reader, previous bool) bool {
 	r := tar.NewReader(io.LimitReader(input, 1<<20))
 	seen := map[string]bool{}
 	for {
@@ -58,7 +70,7 @@ func VerifyPlugin(input io.Reader) bool {
 			}
 			return false
 		}
-		expected, err := files.ReadFile("native/agentzero/" + name)
+		expected, err := files.ReadFile(pluginRoot(previous) + name)
 		if err != nil || seen[name] || h.Typeflag != tar.TypeReg || h.Size != int64(len(expected)) {
 			return false
 		}

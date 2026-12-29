@@ -169,6 +169,9 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 }
 
 func (c Controller) verifyArchive(ctx context.Context, state Status) error {
+	return c.verifyRelease(ctx, state, false)
+}
+func (c Controller) verifyRelease(ctx context.Context, state Status, previous bool) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", "http://localhost/v1.44/containers/"+state.Generation+"/archive?path=/a0/usr/plugins/orchbridge", nil)
 	if err != nil {
 		return ErrInvalid
@@ -178,7 +181,7 @@ func (c Controller) verifyArchive(ctx context.Context, state Status) error {
 		return ErrUnavailable
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 || !assets.VerifyPlugin(res.Body) {
+	if res.StatusCode != 200 || !assets.VerifyRelease(res.Body, previous) {
 		return ErrConflict
 	}
 
@@ -206,6 +209,39 @@ func (c Controller) Restart(ctx context.Context, id, image, expected string) (St
 	}
 	after, err := c.inspect(ctx, id, image, expected)
 	if err != nil || !after.Running || after.Generation != expected {
+		return Status{}, ErrUnknown
+	}
+	return after, nil
+}
+
+// SwitchPlugin accepts only the exact embedded source release on a stopped
+// generation. It never starts the runtime or changes user configuration.
+func (c Controller) SwitchPlugin(ctx context.Context, id, image, expected string, rollback bool) (Status, error) {
+	if !hash.MatchString(expected) {
+		return Status{}, ErrInvalid
+	}
+	s, e := c.Action(ctx, "inspect", id, image)
+	if e != nil {
+		return Status{}, e
+	}
+	if s.Running || s.Generation != expected {
+		return Status{}, ErrConflict
+	}
+	if e = c.verifyRelease(ctx, s, !rollback); e != nil {
+		return Status{}, e
+	}
+	bundle, e := assets.PluginBundle(rollback)
+	if e != nil {
+		return Status{}, ErrUnavailable
+	}
+	if e = c.call(ctx, "PUT", "/containers/"+expected+"/archive?path=/a0/usr&noOverwriteDirNonDir=true", bundle, nil); e != nil {
+		return Status{}, ErrUnknown
+	}
+	if e = c.verifyRelease(ctx, s, rollback); e != nil {
+		return Status{}, ErrUnknown
+	}
+	after, e := c.Action(ctx, "inspect", id, image)
+	if e != nil || after != s {
 		return Status{}, ErrUnknown
 	}
 	return after, nil

@@ -18,6 +18,7 @@ func TestOwnedInstance(t *testing.T) {
 	generation := strings.Repeat("b", 64)
 	running, owned, intact := false, false, false
 	writes := 0
+	previous := false
 	probe := strings.Repeat("d", 64)
 	exitCode := 0
 	probes := 0
@@ -42,8 +43,18 @@ func TestOwnedInstance(t *testing.T) {
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/archive") {
+			if r.Method == "PUT" {
+				expected, _ := assets.PluginBundle(!previous)
+				got, _ := io.ReadAll(r.Body)
+				if !bytes.Equal(got, expected) || running || r.URL.Query().Get("path") != "/a0/usr" {
+					t.Error("invalid plugin write")
+				}
+				previous = !previous
+				writes++
+				return
+			}
 			if intact {
-				data, _ := assets.Bundle()
+				data, _ := assets.PluginBundle(previous)
 				r := tar.NewReader(bytes.NewReader(data))
 				tw := tar.NewWriter(w)
 				for {
@@ -137,6 +148,21 @@ func TestOwnedInstance(t *testing.T) {
 		t.Fatal(s, e, writes)
 	}
 
+	stage := func(rollback bool, want error) {
+		t.Helper()
+		_, e := c.SwitchPlugin(context.Background(), "lab", image, generation, rollback)
+		if e != want {
+			t.Fatal(e, want)
+		}
+	}
+	stage(true, ErrConflict)
+	running = false
+	stage(false, ErrConflict)
+	stage(true, nil)
+	stage(false, nil)
+	if previous || writes != 4 {
+		t.Fatal(previous, writes)
+	}
 }
 
 type redirect struct{ url string }

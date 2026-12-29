@@ -27,6 +27,8 @@ func run(ctx context.Context, args []string) (any, error) {
 	defer unlock()
 	host := docker.Local()
 	switch {
+	case len(args) == 4 && (action == "upgrade-plugin" || action == "rollback-plugin"):
+		return host.SwitchPlugin(ctx, id, args[2], args[3], action == "rollback-plugin")
 	case action == "project-inheritance":
 		return configure(ctx, filepath.Join(dir, "bridge.db"), host, id, args[2:])
 	case len(args) == 4 && action == "recover-install":
