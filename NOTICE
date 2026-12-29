@@ -1,0 +1,6 @@
+7orchbridge discovery preview
+This archive contains the bridge with its own embedded discovery plugin.
+Agent Zero is provided separately by https://github.com/agent0ai/agent-zero.
+The Docker Engine and the pinned image are required locally.
+No upstream image or provider credentials are included.
+Project licensing is pending. Local evaluation only.
