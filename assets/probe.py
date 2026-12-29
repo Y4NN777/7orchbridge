@@ -22,7 +22,7 @@ def qualify(call):
     status, body = call(1, True)
     return (status == 200 and isinstance(body, dict)
             and type(body.get("protocol")) is int
-            and body == {"protocol": 1, "extension": "0.2.0", "operations": []})
+            and body == {"protocol": 1, "extension": "0.3.0", "operations": ["browser.capture"]})
 
 
 def confirm_context(call, payload):
