@@ -180,3 +180,16 @@ func (s *Store) LookupSession(ctx context.Context, a Subject, grant string) (str
 	}
 	return id, expires, bound, e
 }
+
+// RevokeSubject also works before a context is created or while Docker is down.
+func (s *Store) RevokeSubject(ctx context.Context, a Subject, grant string) error {
+	var count int
+	e := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM grants g WHERE "+liveSubject+" AND g.id=?", append(a.args(), grant)...).Scan(&count)
+	if e != nil {
+		return e
+	}
+	if count != 1 {
+		return ErrDenied
+	}
+	return s.Revoke(ctx, grant)
+}
