@@ -47,7 +47,7 @@ type Grant struct {
 }
 
 func (c Scope) valid() bool {
-	return inputDigest.MatchString(c.Digest) && (c.Mode == "A" && c.Capability == "agent.delegate" || c.Mode == "B" && (c.Capability == "browser.open" || c.Capability == "browser.screenshot"))
+	return inputDigest.MatchString(c.Digest) && (c.Mode == "A" && c.Capability == "agent.delegate" || c.Mode == "B" && (c.Capability == "browser.capture" || c.Capability == "browser.open" || c.Capability == "browser.screenshot"))
 }
 
 func (s *Store) Issue(ctx context.Context, g Grant) error {
@@ -139,11 +139,14 @@ func (s *Store) ConfirmSession(ctx context.Context, a Subject, id string) error 
 }
 
 func (s *Store) Authorize(ctx context.Context, a Subject, id string, c Scope) error {
+	return authorize(ctx, s.db, a, id, c)
+}
+func authorize(ctx context.Context, db reader, a Subject, id string, c Scope) error {
 	if !c.valid() {
 		return ErrDenied
 	}
 	var count int
-	e := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM grants g JOIN sessions s ON g.id=s.grant_id
+	e := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM grants g JOIN sessions s ON g.id=s.grant_id
  JOIN scopes c ON c.grant_id=g.id WHERE `+liveSubject+` AND s.id=? AND s.bound=1
  AND c.mode=? AND c.capability=? AND c.digest=?`, append(a.args(), id, c.Mode, c.Capability, c.Digest)...).Scan(&count)
 	if e != nil {
