@@ -56,9 +56,12 @@ func Open(path string) (*Store, error) {
 		}
 		switch version {
 		case 0:
-			_, e := tx.Exec(schema)
+			_, e := tx.Exec(schema + sessionSchema)
 			return e
 		case 1:
+			_, e := tx.Exec(sessionSchema)
+			return e
+		case 2:
 			return nil
 		default:
 			return errors.New("incompatible")
