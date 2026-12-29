@@ -195,3 +195,49 @@ func TestUnpairedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRecoverEmptyInstall(t *testing.T) {
+	id := strings.Repeat("b", 64)
+	empty := false
+	writes := 0
+	state := "created"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "PUT" {
+			if r.URL.Path != "/v1.44/containers/"+id+"/archive" || r.URL.Query().Get("path") != "/a0/usr" {
+				t.Error("target")
+			}
+			writes++
+			return
+		}
+		if r.Method != "GET" {
+			t.Error("unexpected change")
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/archive") {
+			tw := tar.NewWriter(w)
+			tw.WriteHeader(&tar.Header{Name: "usr/", Typeflag: tar.TypeDir})
+			if !empty {
+				tw.WriteHeader(&tar.Header{Name: "usr/existing", Typeflag: tar.TypeReg})
+			}
+			tw.Close()
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Id": id, "Name": "/7orchbridge-lab", "State": map[string]any{"Status": state}, "Config": map[string]any{"Image": QualifiedImage, "Labels": map[string]string{owner: "lab"}}, "HostConfig": map[string]any{"NetworkMode": "none", "Memory": 3 << 30, "NanoCPUs": 1e9, "PidsLimit": 384}, "Mounts": []map[string]string{{"Type": "volume", "Destination": "/a0/usr"}}})
+	}))
+	defer server.Close()
+	c := Controller{Client: &http.Client{Transport: redirect{server.URL}}}
+	attempt := func(expected string, want error, n int) {
+		t.Helper()
+		_, err := c.Recover(context.Background(), "lab", QualifiedImage, expected)
+		if err != want || writes != n {
+			t.Fatalf("%v %d", err, writes)
+		}
+	}
+	attempt(id, ErrConflict, 0)
+	empty = true
+	attempt(strings.Repeat("c", 64), ErrConflict, 0)
+	state = "exited"
+	attempt(id, ErrConflict, 0)
+	state = "created"
+	attempt(id, nil, 1)
+}
