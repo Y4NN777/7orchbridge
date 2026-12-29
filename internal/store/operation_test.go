@@ -68,8 +68,30 @@ func TestOperationJournal(t *testing.T) {
 	if e != nil || fresh || op.State != "unknown" {
 		t.Fatal(op, e)
 	}
+	page, e := db.OperationEvents(ctx, a, g.ID, 0, 1)
+	if e != nil || len(page.Events) != 1 || !page.More || page.Events[0].Operation != req.ID || page.Events[0].State != "dispatching" {
+		t.Fatal(page, e)
+	}
+	last, e := db.OperationEvents(ctx, a, g.ID, page.Cursor, 1)
+	if e != nil || len(last.Events) != 1 || last.More || last.Events[0].State != "unknown" || last.Cursor <= page.Cursor {
+		t.Fatal(last, e)
+	}
+	if _, e = db.OperationEvents(ctx, a, g.ID, last.Cursor+1, 1); e != ErrConflict {
+		t.Fatal("foreign cursor", e)
+	}
+	if _, e = db.OperationEvents(ctx, a, g.ID, 0, 101); e != ErrDenied {
+		t.Fatal("limit", e)
+	}
+	b := a
+	b.Agent = "other"
+	if _, e = db.OperationEvents(ctx, b, g.ID, 0, 10); e != ErrDenied {
+		t.Fatal("wrong agent", e)
+	}
 	if e = db.Revoke(ctx, g.ID); e != nil {
 		t.Fatal(e)
+	}
+	if _, e = db.OperationEvents(ctx, a, g.ID, 0, 1); e != ErrDenied {
+		t.Fatal("revoked", e)
 	}
 	if _, _, e = db.BeginOperation(ctx, a, req); e != ErrDenied {
 		t.Fatal(e)
