@@ -18,7 +18,29 @@ func TestOwnedInstance(t *testing.T) {
 	generation := strings.Repeat("b", 64)
 	running, owned, intact := false, false, false
 	writes := 0
+	probe := strings.Repeat("d", 64)
+	exitCode := 0
+	probes := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.44/containers/" + generation + "/exec":
+			var args struct {
+				Cmd                        []string
+				AttachStdout, AttachStderr bool
+			}
+			if json.NewDecoder(r.Body).Decode(&args) != nil || args.AttachStdout || args.AttachStderr || len(args.Cmd) != 5 || !strings.Contains(args.Cmd[4], "runtime_matches()") {
+				t.Error("unsafe probe")
+			}
+			probes++
+			json.NewEncoder(w).Encode(map[string]string{"Id": probe})
+			return
+		case "/v1.44/exec/" + probe + "/start":
+			w.WriteHeader(200)
+			return
+		case "/v1.44/exec/" + probe + "/json":
+			json.NewEncoder(w).Encode(map[string]any{"ID": probe, "ContainerID": generation, "Running": false, "ExitCode": exitCode})
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/archive") {
 			if intact {
 				data, _ := assets.Bundle()
@@ -75,6 +97,19 @@ func TestOwnedInstance(t *testing.T) {
 	}
 	if _, e := c.Restart(context.Background(), "lab", image, strings.Repeat("c", 64)); e != ErrConflict || writes != 1 {
 		t.Fatal("stale generation", e, writes)
+	}
+	for _, v := range []struct {
+		code int
+		want string
+	}{{0, ""}, {1, "unhealthy"}, {2, "incompatible"}} {
+		exitCode = v.code
+		_, e := c.Action(context.Background(), "doctor", "lab", image)
+		if (e == nil && v.want != "") || (e != nil && e.Error() != v.want) {
+			t.Fatal(v, e)
+		}
+	}
+	if probes != 3 {
+		t.Fatal(probes)
 	}
 	intact = false
 	if _, e := c.Restart(context.Background(), "lab", image, generation); e != ErrConflict || writes != 1 {

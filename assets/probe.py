@@ -55,5 +55,5 @@ if __name__ == "__main__":
     try:
         passed = runtime_matches() and qualify(native_call)
     except Exception:
-        passed = False
-    raise SystemExit(0 if passed else 1)
+        raise SystemExit(1)
+    raise SystemExit(0 if passed else 2)

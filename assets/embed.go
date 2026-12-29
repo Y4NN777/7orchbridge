@@ -69,3 +69,8 @@ func VerifyPlugin(input io.Reader) bool {
 		seen[name] = true
 	}
 }
+
+//go:embed probe.py
+var probe string
+
+func Probe() string { return probe }

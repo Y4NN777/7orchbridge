@@ -143,6 +143,9 @@ func (c Controller) Action(ctx context.Context, action, id, image string) (Statu
 		}
 		return state, nil
 	}
+	if action == "doctor" {
+		return c.doctor(ctx, id, image)
+	}
 	if action != "start" && action != "stop" && action != "inspect" {
 		return Status{}, ErrInvalid
 	}
