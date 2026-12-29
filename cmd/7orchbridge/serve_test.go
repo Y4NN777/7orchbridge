@@ -45,3 +45,16 @@ func TestPrivateSessionHandler(t *testing.T) {
 		t.Fatal("unexpected host")
 	}
 }
+
+func TestDelegationOptIn(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		handler := delegationHandler(nil, enabled, nil)
+		r := httptest.NewRequest("POST", "http://bridge/v1/delegations", strings.NewReader(`{"mode":"A","grant":"injected"}`))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if !enabled && w.Code != 403 || enabled && w.Code != 400 {
+			t.Fatal(enabled, w.Code)
+		}
+	}
+}

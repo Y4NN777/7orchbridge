@@ -17,6 +17,7 @@ type NativeContext interface {
 	Context(ctx context.Context, instance, generation, session, binding string, expires int64, create bool) error
 }
 type SessionResult struct {
+	Delegation bool   `json:"delegation,omitempty"`
 	Grant      string `json:"grant"`
 	Agent      string `json:"agent"`
 	Assignment string `json:"assignment"`

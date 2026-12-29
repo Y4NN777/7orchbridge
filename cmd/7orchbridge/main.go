@@ -20,6 +20,13 @@ func run(ctx context.Context, args []string) (any, error) {
 	}
 	dir := filepath.Join(home, ".local", "state", "7orchbridge")
 	action, id := args[0], args[1]
+	if action == "session-delegate" && len(args) == 9 && args[8] == "--enable-delegation" {
+		req, err := decodeDelegation(os.Stdin)
+		if err != nil {
+			return nil, err
+		}
+		return delegateCommand(ctx, args[1:8], req, docker.Local())
+	}
 	if action == "session-status" || action == "session-cancel" {
 		return controlCommand(ctx, dir, id, args[2:], action == "session-cancel")
 	}

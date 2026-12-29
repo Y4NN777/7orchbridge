@@ -26,6 +26,7 @@ var (
 )
 
 type Session struct {
+	Delegation bool   `json:"delegation,omitempty"`
 	Grant      string `json:"grant"`
 	Agent      string `json:"agent"`
 	Assignment string `json:"assignment"`

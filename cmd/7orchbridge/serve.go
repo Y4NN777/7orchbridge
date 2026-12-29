@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Y4NN777/7orchbridge/internal/adapters/docker"
+	"github.com/Y4NN777/7orchbridge/internal/application"
 	"github.com/Y4NN777/7orchbridge/internal/store"
 )
 
@@ -50,6 +51,10 @@ func sessionHandler(dispatch func(context.Context, bool) (any, error)) http.Hand
 // serveSession exposes only the fixed administrator-selected assignment.
 // A private socket directory is the local OS access boundary.
 func serveSession(args []string) error {
+	enabled := len(args) == 8 && args[7] == "--enable-delegation"
+	if enabled {
+		args = args[:7]
+	}
 	if len(args) != 7 {
 		return docker.ErrInvalid
 	}
@@ -69,13 +74,18 @@ func serveSession(args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
-	server := &http.Server{ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, Handler: operationHandler(args, sessionHandler(func(ctx context.Context, create bool) (any, error) {
+	server := &http.Server{ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 50 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 4096, Handler: delegationHandler(args, enabled, operationHandler(args, sessionHandler(func(ctx context.Context, create bool) (any, error) {
 		action := "session-check"
 		if create {
 			action = "session-open"
 		}
-		return run(ctx, append([]string{action}, args...))
-	}))}
+		out, e := run(ctx, append([]string{action}, args...))
+		if session, ok := out.(application.SessionResult); ok && e == nil {
+			session.Delegation = enabled
+			return session, nil
+		}
+		return out, e
+	})))}
 	go func() { <-ctx.Done(); server.Close() }()
 	if json.NewEncoder(os.Stdout).Encode(map[string]any{"version": 1, "socket": socket}) != nil {
 		return docker.ErrUnavailable
