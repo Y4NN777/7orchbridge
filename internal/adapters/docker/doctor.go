@@ -39,6 +39,16 @@ func (c Controller) ProjectSetting(ctx context.Context, id, generation string, d
 	return value, err
 }
 
+// LocalTextRoutes checks configuration shape only. It does not start a
+// model, validate reachability, grant a session or authorize delegation.
+func (c Controller) LocalTextRoutes(ctx context.Context, id, generation string) (bool, error) {
+	if !hash.MatchString(generation) {
+		return false, ErrInvalid
+	}
+	_, value, err := c.runProbe(ctx, id, QualifiedImage, generation, "local-text-routes")
+	return value, err
+}
+
 func (c Controller) runProbe(ctx context.Context, id, image, generation, action string) (Status, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
@@ -92,7 +102,10 @@ func (c Controller) runProbe(ctx context.Context, id, image, generation, action 
 			switch *result.ExitCode {
 			case 2:
 				return Status{}, false, ErrIncompatible
-			case 0, 10, 11, 12:
+			case 0, 10, 11, 12, 13, 14:
+				if (*result.ExitCode == 13 || *result.ExitCode == 14) != (action == "local-text-routes") {
+					return Status{}, false, ErrUnknown
+				}
 				if (*result.ExitCode == 12) != strings.HasPrefix(action, "{") {
 					return Status{}, false, ErrUnknown
 				}
@@ -106,7 +119,7 @@ func (c Controller) runProbe(ctx context.Context, id, image, generation, action 
 				if after != s {
 					return Status{}, false, ErrConflict
 				}
-				return after, *result.ExitCode == 11, nil
+				return after, *result.ExitCode == 11 || *result.ExitCode == 14, nil
 			default:
 				return Status{}, false, ErrUnhealthy
 			}

@@ -138,6 +138,21 @@ func TestOwnedInstance(t *testing.T) {
 	if e := c.Context(context.Background(), "lab", generation, session, binding, 1, false); e != ErrInvalid {
 		t.Fatal(e)
 	}
+	for _, code := range []int{13, 14, 11} {
+		exitCode = code
+		got, err := c.LocalTextRoutes(context.Background(), "lab", generation)
+		if code == 11 {
+			if err != ErrUnknown {
+				t.Fatal(err)
+			}
+		} else if err != nil || got != (code == 14) {
+			t.Fatal(code, got, err)
+		}
+	}
+	exitCode = 14
+	if _, err := c.ProjectSetting(context.Background(), "lab", generation, nil); err != ErrUnknown {
+		t.Fatal(err)
+	}
 	desired := true
 	exitCode = 10
 	if got, e := c.ProjectSetting(context.Background(), "lab", generation, &desired); e != nil || got {

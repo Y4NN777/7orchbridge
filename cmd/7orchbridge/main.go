@@ -46,6 +46,12 @@ func run(ctx context.Context, args []string) (any, error) {
 		return sessionCommand(ctx, filepath.Join(dir, "bridge.db"), host, action, id, args[2:])
 	case len(args) == 4 && (action == "upgrade-plugin" || action == "rollback-plugin"):
 		return host.SwitchPlugin(ctx, id, args[2], args[3], action == "rollback-plugin")
+	case action == "local-text-routes" && len(args) == 3:
+		matched, err := host.LocalTextRoutes(ctx, id, args[2])
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"version": 1, "global_text_routes_match": matched}, nil
 	case action == "project-inheritance":
 		return configure(ctx, filepath.Join(dir, "bridge.db"), host, id, args[2:])
 	case len(args) == 4 && action == "recover-install":

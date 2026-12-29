@@ -1,6 +1,7 @@
 """Run only inside the managed runtime. Only a scoped operation may emit bytes."""
 import base64
 import os
+import re
 import secrets
 import http.client
 import json
@@ -77,6 +78,25 @@ def _post(version, authenticated, delegation):
         return 200, json.loads(body)
     finally:
         conn.close()
+
+
+def local_text_routes(config):
+    """Classify only the two global text slots. Never return native values."""
+    for key in ("chat_model", "utility_model"):
+        slot = config.get(key)
+        if not isinstance(slot, dict) or slot.get("provider") != "openai":
+            return 13
+        if not isinstance(slot.get("name"), str) or not slot["name"].strip():
+            return 13
+        if slot.get("kwargs", {}) != {}:
+            return 13
+        base = slot.get("api_base")
+        if not isinstance(base, str):
+            return 13
+        match = re.fullmatch(r"http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})/v1/?", base)
+        if not match or int(match[1]) > 65535:
+            return 13
+    return 14
 
 
 def project_setting(settings, action):
@@ -169,6 +189,9 @@ if __name__ == "__main__":
             if sys.argv[1].startswith("{"):
                 ok = confirm_context(native_call, json.loads(sys.argv[1]))
                 raise SystemExit(12 if ok else 3)
+            if sys.argv[1] == "local-text-routes":
+                from plugins._model_config.helpers import model_config
+                raise SystemExit(local_text_routes(model_config.get_effective_config()))
             from helpers import settings
             raise SystemExit(project_setting(settings, sys.argv[1]))
     except Exception:
