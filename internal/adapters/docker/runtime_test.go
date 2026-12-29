@@ -1,0 +1,84 @@
+package docker
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestOwnedInstance(t *testing.T) {
+	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
+	generation := strings.Repeat("b", 64)
+	running, owned := false, false
+	writes := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			writes++
+			if r.URL.Path != "/v1.44/containers/"+generation+"/start" {
+				t.Error("unexpected mutation", r.URL.Path)
+			}
+			running = true
+			w.WriteHeader(204)
+			return
+		}
+		label := "foreign"
+		if owned {
+			label = "lab"
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Id": generation, "Name": "/7orchbridge-lab", "Config": map[string]any{"Image": image, "Labels": map[string]string{owner: label}}, "State": map[string]bool{"Running": running}, "HostConfig": map[string]any{"NetworkMode": "none", "Memory": 3 << 30, "NanoCPUs": 1e9, "PidsLimit": 384}, "Mounts": []map[string]string{{"Type": "volume", "Destination": "/a0/usr"}}})
+	}))
+	defer server.Close()
+	c := Controller{Client: &http.Client{Transport: redirect{server.URL}}}
+	if _, e := c.Action(context.Background(), "start", "lab", image); e != ErrConflict || writes != 0 {
+		t.Fatal("foreign container", e)
+	}
+	if _, e := c.Action(context.Background(), "install", "lab", "agent0ai/agent-zero:latest"); e != ErrInvalid {
+		t.Fatal("floating tag")
+	}
+	owned = true
+	for i := 0; i < 2; i++ {
+		s, e := c.Action(context.Background(), "start", "lab", image)
+		if e != nil || !s.Running || writes != 1 {
+			t.Fatal(s, e, writes)
+		}
+	}
+}
+
+type redirect struct{ url string }
+
+func (d redirect) RoundTrip(r *http.Request) (*http.Response, error) {
+	copy := r.Clone(r.Context())
+	copy.URL.Host = strings.TrimPrefix(d.url, "http://")
+	return http.DefaultTransport.RoundTrip(copy)
+}
+
+func TestInstallGenerationMismatch(t *testing.T) {
+	image := "agent0ai/agent-zero@sha256:" + strings.Repeat("a", 64)
+	created := strings.Repeat("b", 64)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			var body struct {
+				Image      string
+				HostConfig struct{ NetworkMode string }
+				Volumes    map[string]any
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Image != image || body.HostConfig.NetworkMode != "none" || body.Volumes["/a0/usr"] == nil || r.URL.Query().Get("name") != "7orchbridge-lab" {
+				t.Error("unsafe create")
+			}
+			json.NewEncoder(w).Encode(map[string]string{"Id": created})
+			return
+		}
+		if r.URL.Path != "/v1.44/containers/"+created+"/json" {
+			t.Error("wrong reference")
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Id": strings.Repeat("c", 64), "Name": "/7orchbridge-lab", "Config": map[string]any{"Image": image, "Labels": map[string]string{owner: "lab"}}, "HostConfig": map[string]any{"NetworkMode": "none", "Memory": 3 << 30, "NanoCPUs": 1e9, "PidsLimit": 384}, "Mounts": []map[string]string{{"Type": "volume", "Destination": "/a0/usr"}}})
+	}))
+	defer server.Close()
+	c := Controller{Client: &http.Client{Transport: redirect{server.URL}}}
+	if _, err := c.Action(context.Background(), "install", "lab", image); err != ErrUnknown {
+		t.Fatalf("uncertain installation returned %v", err)
+	}
+}
